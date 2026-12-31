@@ -89,7 +89,8 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         ILogger<WorkspaceViewModel>? logger = null,
         IReviewWorkflowService? reviewWorkflow = null,
         INotificationService? notifications = null,
-        IChatDictationService? dictation = null)
+        IChatDictationService? dictation = null,
+        IBulkActionService? bulkActions = null)
     {
         _chat = chat;
         _dictation = dictation;
@@ -109,7 +110,7 @@ internal sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         Notifications = new(notifications);
         Browser = new(workspace, tasks: tasks, managedIssues: managedIssues, resolver: resolver,
             workspaceOptions: _workspaceOptions, runtime: runtime, reviewWorkflow: reviewWorkflow,
-            notifications: notifications);
+            notifications: notifications, bulkActions: bulkActions);
         Browser.ContextChanging += (_, _) =>
         {
             ClearSecondaryViews();

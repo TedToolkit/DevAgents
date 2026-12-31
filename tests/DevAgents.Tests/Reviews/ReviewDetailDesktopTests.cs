@@ -285,7 +285,7 @@ internal sealed class ReviewDetailDesktopTests
         }, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private sealed class StubReviewWorkflowService : IReviewWorkflowService
+    internal sealed class StubReviewWorkflowService : IReviewWorkflowService
     {
         private readonly ReviewSnapshot _snapshot;
 
@@ -296,6 +296,11 @@ internal sealed class ReviewDetailDesktopTests
         private ReviewWorkspaceState _state;
 
         public event EventHandler<ReviewWorkflowChangedEventArgs>? WorkflowChanged;
+
+        public void ReportStatus(int number, ReviewExecutionStatus status)
+        {
+            WorkflowChanged?.Invoke(this, new ReviewWorkflowChangedEventArgs(_projectStateId, _project, number, status, "Updated"));
+        }
 
         public StubReviewWorkflowService(in Guid projectStateId, RepositoryIdentity project, NativePullRequest pr)
         {

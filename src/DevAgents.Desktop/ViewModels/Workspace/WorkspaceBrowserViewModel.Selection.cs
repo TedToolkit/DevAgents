@@ -5,6 +5,8 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Globalization;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -22,6 +24,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedCount))]
+    [NotifyPropertyChangedFor(nameof(SelectedCountDescription))]
     [NotifyPropertyChangedFor(nameof(HasMatches))]
     [NotifyPropertyChangedFor(nameof(AllSelected))]
     public partial int SelectionRevision { get; private set; }
@@ -31,6 +34,14 @@ internal sealed partial class WorkspaceBrowserViewModel
         get
         {
             return _selectedRows.Count;
+        }
+    }
+
+    public string SelectedCountDescription
+    {
+        get
+        {
+            return Localization.Selection.SelectedCount(SelectedCount.ToString(CultureInfo.CurrentCulture));
         }
     }
 
@@ -111,14 +122,7 @@ internal sealed partial class WorkspaceBrowserViewModel
             return;
         }
 
-        IEnumerable<object> rows = tab switch
-        {
-            ProjectTabIndex.ISSUES => VisibleIssues,
-            ProjectTabIndex.REVIEWS => VisibleObservedReviews,
-            ProjectTabIndex.TASKS when IsAggregateScope => VisibleAggregateTasks,
-            ProjectTabIndex.TASKS => VisibleProjectTasks,
-            _ => [],
-        };
+        var rows = MatchingRows(tab);
         _matchingRows.Clear();
         foreach (var row in rows)
         {
@@ -130,6 +134,18 @@ internal sealed partial class WorkspaceBrowserViewModel
 
         _selectedRows.IntersectWith(_matchingRows);
         NotifySelectionChanged();
+    }
+
+    private IEnumerable<object> MatchingRows(int tab)
+    {
+        return tab switch
+        {
+            ProjectTabIndex.ISSUES => VisibleIssues,
+            ProjectTabIndex.REVIEWS => VisibleObservedReviews,
+            ProjectTabIndex.TASKS when IsAggregateScope => VisibleAggregateTasks,
+            ProjectTabIndex.TASKS => VisibleProjectTasks,
+            _ => [],
+        };
     }
 
     private void ResetSelection(int tab, bool invalidateMatches = true)

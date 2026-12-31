@@ -727,6 +727,57 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
             && item.AccountId == project.ConnectionAccountId);
     }
 
+    /// <summary>Flows the captured owner through nested workflow reads and background continuations.</summary>
+    private readonly AsyncLocal<ReviewOwner?> _bulkReviewOwner = new();
+
+    private sealed record ReviewOwner(BulkActionTarget Target, WorkspaceState? State, ConnectionCatalog? Catalog);
+
+    internal WorkspaceState ReviewState
+    {
+        get
+        {
+            return _bulkReviewOwner.Value?.State ?? State;
+        }
+    }
+
+    internal async Task<ReviewWorkspaceState> WithReviewOwnerAsync(BulkActionTarget target,
+        Func<Task<ReviewWorkspaceState>> operation, CancellationToken cancellationToken)
+    {
+        var previous = _bulkReviewOwner.Value;
+        var owner = new ReviewOwner(target, null, null);
+        if (target.IsAggregate && target.WorkspaceRoot is { } root && !WorkspacePaths.SamePath(root, State.Root))
+        {
+            using var catalog = CreateCatalogWorkspace();
+            await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true).ConfigureAwait(false);
+            owner = new(target, catalog.State, catalog._catalog);
+        }
+
+        _bulkReviewOwner.Value = owner;
+        try
+        {
+            _ = ReviewLocation(target.Project);
+            return await operation().ConfigureAwait(false);
+        }
+        finally
+        {
+            _bulkReviewOwner.Value = previous;
+        }
+    }
+
+    internal (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ReviewLocation(RepositoryIdentity project)
+    {
+        var state = ReviewState;
+        if (_bulkReviewOwner.Value?.Target is { } owner
+            && (owner.Project != project || !WorkspacePaths.SamePath(owner.WorkspaceRoot, state.Root)
+                || owner.ProjectStateId is not { } id || id == Guid.Empty
+                || state.Manifest?.Projects.FirstOrDefault(item => item.Identity == project)?.ProjectStateId != id))
+        {
+            throw new KeyNotFoundException("The selected Review workspace changed.");
+        }
+
+        return ProjectLocation(state, project);
+    }
+
     internal static (Guid WorkspaceId, Guid ProjectStateId, string Checkout) ProjectLocation(WorkspaceState state,
         RepositoryIdentity project)
     {

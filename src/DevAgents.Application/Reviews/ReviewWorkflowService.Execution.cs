@@ -17,7 +17,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Diagnostics;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Runtimes;
-using DevAgents.Application.Tasks;
 
 namespace DevAgents.Application.Reviews;
 
@@ -42,7 +41,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(project);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         var persisted = await _repository.ListProjectStatesAsync(
             location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
 
@@ -69,7 +68,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                     if (!_activeRuns.ContainsKey(key) && current?.NativePullRequestId == pr.Id
                         && current.LatestRound is { Stage: ReviewRoundStage.Queued, } queued
                         && queued.RoundNumber == state.LatestRound.RoundNumber
-                        && TaskPreparationService.ProjectLocation(_workspace.State, project) == location)
+                        && _workspace.ReviewLocation(project) == location)
                     {
                         Launch(location, project, pr, queued);
                     }
@@ -130,7 +129,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         var key = (location.ProjectStateId, pullRequest.Number);
         using var command = Claim(location.ProjectStateId, pullRequest.Number, allowActive: true);
         if (_activeRuns.ContainsKey(key))
@@ -238,7 +237,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         var key = (location.ProjectStateId, pullRequest.Number);
         using var command = Claim(location.ProjectStateId, pullRequest.Number, allowActive: true);
 
@@ -279,7 +278,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         var key = (location.ProjectStateId, pullRequest.Number);
         using var command = Claim(location.ProjectStateId, pullRequest.Number, allowActive: true);
 

@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using DevAgents.Application.BulkActions;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 
@@ -16,7 +17,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
     TimeProvider time,
     ILogger? logger,
     Func<string?, Guid?, RepositoryIdentity, IReadOnlyList<TaskIssueSelection>, bool, TaskPreparationGranularity,
-        Action<PreparationStage>, CancellationToken, Task<IReadOnlyList<TaskPreparation>>> executeAsync,
+        Action<PreparationStage>, BulkIssueGroup?, CancellationToken, Task<IReadOnlyList<TaskPreparation>>> executeAsync,
     Func<string?, Guid?, RepositoryIdentity, string, int, string?, Task> publishQueueExitAsync)
 {
     private const int MAX_RECENT_OUTCOMES = 10;
@@ -49,7 +50,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         string projectName,
         IReadOnlyList<TaskIssueSelection> selection,
         bool queue,
-        TaskPreparationGranularity granularity)
+        TaskPreparationGranularity granularity,
+        BulkIssueGroup? bulk = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(selection);
@@ -69,15 +71,24 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 throw new InvalidOperationException("Cannot merge while a selected Issue is being prepared. Wait for it to finish.");
             }
 
+            if (bulk is not null)
+            {
+                foreach (var source in distinct.Except(pending))
+                {
+                    bulk.Skipped[source.IssueId] = BulkReason.PREPARING;
+                }
+            }
+
             if (pending.Length == 0)
             {
+                bulk?.Completion.TrySetResult([]);
                 return outstanding.Last(item => item.Sources.Any(selection.Contains)).RequestId;
             }
 
             // Granularity controls the proposed Tasks. The planner needs the whole selection to assign coverage.
             requestId = Guid.NewGuid();
             _queuedEntries.Add(new(requestId, root, projectStateId, project, name,
-                pending, queue, granularity, time.GetUtcNow()));
+                pending, queue, granularity, time.GetUtcNow()) { Bulk = bulk, });
             startWorker = !_queueWorkerActive;
             _queueWorkerActive = true;
             snapshot = BuildQueueSnapshotLocked();
@@ -124,6 +135,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         }
 
         PreparationQueueChanged?.Invoke(this, new(snapshot));
+        target.Bulk?.Completion.TrySetCanceled();
         _ = publishQueueExitAsync(target.Root, target.ProjectStateId, target.Project, target.ProjectName, target.Sources.Count, null);
         return true;
     }
@@ -170,6 +182,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
 
                 PreparationQueueChanged?.Invoke(this, new(snapshot));
                 PreparationQueueOutcome? outcome = null;
+                IReadOnlyList<TaskPreparation> prepared = Array.Empty<TaskPreparation>();
+                Exception? failure = null;
                 try
                 {
                     using var observer = new AgentQueueObservation(waiting => ReportCapacityWait(next, waiting));
@@ -181,8 +195,10 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         next.Queue,
                         next.Granularity,
                         stage => ReportStage(next, stage),
+                        next.Bulk,
                         next.Cancellation.Token).ConfigureAwait(false);
 
+                    prepared = results;
                     var primary = results.FirstOrDefault(item => item.Status is PreparationStatus.Failed or PreparationStatus.Interrupted)
                         ?? results.FirstOrDefault(item => item.Status == PreparationStatus.NeedsInput)
                         ?? (results.Count > 0 ? results[0] : null);
@@ -210,6 +226,7 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                 }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
+                    failure = exception;
                     var status = exception is OperationCanceledException ? PreparationStatus.Interrupted : PreparationStatus.Failed;
                     outcome = new(next.RequestId, next.ProjectName, status, 0, exception.Message, time.GetUtcNow(),
                         next.Project, next.Sources, next.ProjectStateId);
@@ -237,6 +254,15 @@ internal sealed partial class TaskPreparationQueueCoordinator(
                         }
 
                         doneSnapshot = BuildQueueSnapshotLocked();
+                    }
+
+                    if (failure is null)
+                    {
+                        next.Bulk?.Completion.TrySetResult(prepared);
+                    }
+                    else
+                    {
+                        next.Bulk?.Completion.TrySetException(failure);
                     }
 
                     next.Cancellation.Dispose();
@@ -333,6 +359,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
         public TaskPreparationGranularity Granularity { get; } = granularity;
 
         public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
+
+        public BulkIssueGroup? Bulk { get; init; }
 
         public bool IsRunning { get; set; }
 

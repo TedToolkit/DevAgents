@@ -14,6 +14,7 @@ using DevAgents.Agents.Evaluators;
 using DevAgents.Application.Activity;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
+using DevAgents.Application.BulkActions;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Issues;
@@ -98,16 +99,17 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         bool queue,
         TaskPreparationGranularity granularity,
         Action<PreparationStage> progress,
+        BulkIssueGroup? bulk,
         CancellationToken cancellationToken)
     {
         if (root is not null && projectStateId is { } stateId)
         {
             return PrepareInWorkspaceCoreAsync(root, stateId, project, sources,
-                queue, true, granularity, cancellationToken, progress);
+                queue, true, granularity, cancellationToken, progress, bulk);
         }
 
         return PrepareAtLocationAsync(project, ProjectLocation(workspace.State, project),
-            sources, queue, true, granularity, cancellationToken, progress);
+            sources, queue, true, granularity, cancellationToken, progress, bulk: bulk);
     }
 
     private Task PublishPreparationActivityAsync(in Guid projectStateId, RepositoryIdentity project, TaskPreparation preparation,
@@ -435,6 +437,23 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             cancellationToken);
     }
 
+    internal async Task<IReadOnlyList<TaskPreparation>> PrepareBulkAsync(BulkActionTarget target,
+        IReadOnlyList<TaskIssueSelection> selection, bool queue, TaskPreparationGranularity granularity,
+        BulkIssueGroup group, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var id = QueueCoordinator.Enqueue(target.WorkspaceRoot, target.ProjectStateId, target.Project, "",
+            selection, queue, granularity, group);
+        if (group.Completion.Task.IsCompletedSuccessfully)
+        {
+            return await group.Completion.Task.ConfigureAwait(false);
+        }
+
+        var registration = cancellationToken.Register(() => QueueCoordinator.Cancel(id));
+        await using var lifetime = registration.ConfigureAwait(false);
+        return await group.Completion.Task.ConfigureAwait(false);
+    }
+
     private Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, bool allowMultiple, in CancellationToken cancellationToken)
@@ -446,11 +465,12 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     private Task<IReadOnlyList<TaskPreparation>> PrepareAtLocationAsync(RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, bool allowMultiple, TaskPreparationGranularity granularity, in CancellationToken cancellationToken,
-        Action<PreparationStage>? progress = null, TaskPreparationService? workflowOwner = null)
+        Action<PreparationStage>? progress = null, TaskPreparationService? workflowOwner = null,
+        BulkIssueGroup? bulk = null)
     {
         var token = cancellationToken;
         return WithPreparationClaimAsync(project, location,
-            claim => PrepareSelectionAsync(claim, project, location, selection, queue, allowMultiple, granularity, progress, token),
+            claim => PrepareSelectionAsync(claim, project, location, selection, queue, allowMultiple, granularity, progress, bulk, token),
             workflowOwner ?? this, token);
     }
 
@@ -503,14 +523,36 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     private async Task<IReadOnlyList<TaskPreparation>> PrepareSelectionAsync(ITaskUnitOfWork claim, RepositoryIdentity project,
         (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, IReadOnlyList<TaskIssueSelection> selection,
         bool queue, bool allowMultiple, TaskPreparationGranularity granularity, Action<PreparationStage>? progress,
-        CancellationToken cancellationToken)
+        BulkIssueGroup? bulk, CancellationToken cancellationToken)
     {
         // Check under the project writer lock, including work admitted since the UI was last refreshed.
         var linked = CoveredSources(claim.Data);
         var pending = selection.Where(source => !linked.Contains(source)).ToArray();
         if (pending.Length < selection.Count)
         {
-            if (pending.Length == 0 || granularity == TaskPreparationGranularity.MergeIntoOne)
+            if (bulk is not null)
+            {
+                foreach (var source in selection.Where(linked.Contains))
+                {
+                    bulk.Skipped[source.IssueId] = BulkReason.COVERED;
+                }
+
+                if (granularity == TaskPreparationGranularity.MergeIntoOne)
+                {
+                    foreach (var source in pending)
+                    {
+                        bulk.Skipped[source.IssueId] = BulkReason.CHANGED;
+                    }
+
+                    return [];
+                }
+
+                if (pending.Length == 0)
+                {
+                    return [];
+                }
+            }
+            else if (pending.Length == 0 || granularity == TaskPreparationGranularity.MergeIntoOne)
             {
                 var ids = TaskAdmission.LinkedTasks(claim.Data.Tasks, selection);
                 var references = string.Join(", ", ids.Select(id => $"&{id}"));
@@ -521,7 +563,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
         }
 
         var contexts = await workspace.CaptureTaskContextsAsync(project, selection, cancellationToken,
-            managedIssues is not null || allowMultiple).ConfigureAwait(false);
+            managedIssues is not null || allowMultiple, bulk: bulk).ConfigureAwait(false);
         if (contexts.Any(context => (context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location))
         {
             throw new InvalidOperationException("The selected Workspace changed.");
@@ -568,7 +610,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private async Task<IReadOnlyList<TaskPreparation>> PrepareInWorkspaceCoreAsync(string root, Guid projectStateId,
         RepositoryIdentity project, IReadOnlyList<TaskIssueSelection> selection, bool queue, bool allowMultiple,
-        TaskPreparationGranularity granularity, CancellationToken cancellationToken, Action<PreparationStage>? progress = null)
+        TaskPreparationGranularity granularity, CancellationToken cancellationToken, Action<PreparationStage>? progress = null,
+        BulkIssueGroup? bulk = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         var current = workspace.State;
@@ -576,7 +619,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             && ProjectLocation(current, project) is var location && location.ProjectStateId == projectStateId)
         {
             return await PrepareAtLocationAsync(project, location, selection, queue, allowMultiple, granularity, cancellationToken,
-                progress).ConfigureAwait(false);
+                progress, bulk: bulk).ConfigureAwait(false);
         }
 
         using var catalog = workspace.CreateCatalogWorkspace();
@@ -592,7 +635,7 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
             var service = new TaskPreparationService(
                 catalog, store, agents, time, managedIssues?.ForWorkspace(catalog), appearance, logger, activity);
             return await service.PrepareAtLocationAsync(project, ProjectLocation(catalog.State, project), selection, queue, allowMultiple,
-                granularity, cancellationToken, progress, this).ConfigureAwait(false);
+                granularity, cancellationToken, progress, this, bulk).ConfigureAwait(false);
         }
         finally
         {

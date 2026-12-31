@@ -239,7 +239,7 @@ internal sealed class WorkspaceSelectionTests
                     }
                 }
 
-                Click(window, header);
+                PressSpace(window, header);
                 await CheckAsync(100, true).ConfigureAwait(true);
                 var clear = view.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible
                     && button.Name?.Contains("ClearSelection", StringComparison.Ordinal) == true);
@@ -521,6 +521,14 @@ internal sealed class WorkspaceSelectionTests
     {
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+    }
+
+    private static void PressSpace(Window window, Control control)
+    {
+        control.Focus();
+        window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        Layout(window);
     }
 
     private static void Click(Window window, Control control)

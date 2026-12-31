@@ -493,21 +493,21 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
 
     public async Task<IReadOnlyList<ManagedReview>> ReadReviewsAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = workspace.ReviewLocation(project);
         var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
-        RequireLocation(project, location);
+        RequireLocation(project, location, review: true);
         return data.Reviews;
     }
 
     public async Task<ManagedReview> ObserveReviewAsync(RepositoryIdentity project, long nativeId, int nativeNumber, Uri nativeUrl,
         string candidateRevision, CancellationToken cancellationToken)
     {
-        var location = TaskPreparationService.ProjectLocation(workspace.State, project);
+        var location = workspace.ReviewLocation(project);
         var claim = await store.BeginUnitOfWorkAsync(location.ProjectStateId, project, location.Checkout, cancellationToken)
             .ConfigureAwait(false);
         await using var lifetime = claim.ConfigureAwait(false);
         var data = claim.Data.ObserveReview(nativeId, nativeNumber, nativeUrl, candidateRevision);
-        RequireLocation(project, location);
+        RequireLocation(project, location, review: true);
         await claim.CommitAsync(data, cancellationToken).ConfigureAwait(false);
         return claim.Data.Reviews.Single(item => item.NativeId == nativeId);
     }
@@ -679,9 +679,11 @@ public sealed partial class ManagedIssueService(WorkspaceService workspace, IMan
         return data;
     }
 
-    private void RequireLocation(RepositoryIdentity project, (Guid WorkspaceId, Guid ProjectStateId, string Checkout) expected)
+    private void RequireLocation(RepositoryIdentity project, (Guid WorkspaceId, Guid ProjectStateId, string Checkout) expected,
+        bool review = false)
     {
-        if (TaskPreparationService.ProjectLocation(workspace.State, project) == expected)
+        var current = review ? workspace.ReviewLocation(project) : TaskPreparationService.ProjectLocation(workspace.State, project);
+        if (current == expected)
         {
             return;
         }

@@ -50,7 +50,7 @@ public sealed partial class WorkspaceService
 
     internal ResolvedOutputLanguage ResolveEffectiveOutputLanguage(RepositoryIdentity project, string? uiCulture)
     {
-        return _scopeSettings.ResolveEffectiveOutputLanguage(State, project, uiCulture);
+        return _scopeSettings.ResolveEffectiveOutputLanguage(ReviewState, project, uiCulture);
     }
 
     internal bool RequiresDeliveryApproval(RepositoryIdentity project, WorkspaceState? owner = null)
@@ -90,7 +90,7 @@ public sealed partial class WorkspaceService
 
     internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(RepositoryIdentity project, AgentRole role)
     {
-        return _scopeSettings.ResolveEffectiveAgentAssignment(State, project, role);
+        return _scopeSettings.ResolveEffectiveAgentAssignment(ReviewState, project, role);
     }
 
     internal AgentRoleAssignment? ResolveEffectiveAgentAssignment(WorkspaceSettingsScope scope, AgentRole role)

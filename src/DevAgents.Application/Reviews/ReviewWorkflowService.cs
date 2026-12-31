@@ -18,7 +18,6 @@ using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Runtimes;
-using DevAgents.Application.Tasks;
 using DevAgents.Application.Workspaces;
 
 using Microsoft.Extensions.Logging;
@@ -94,6 +93,12 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         return service;
     }
 
+    internal Task<ReviewWorkspaceState> InWorkspaceAsync(BulkActionTarget target,
+        Func<Task<ReviewWorkspaceState>> operation, in CancellationToken cancellationToken = default)
+    {
+        return _workspace.WithReviewOwnerAsync(target, operation, cancellationToken);
+    }
+
     public async Task<ReviewWorkspaceState> ReadStateAsync(
         RepositoryIdentity project,
         NativePullRequest pullRequest,
@@ -102,7 +107,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         var existing = await _repository.ReadAsync(
             location.ProjectStateId, project, location.Checkout, pullRequest.Number, cancellationToken).ConfigureAwait(false);
         var managedReviews = await _managedIssues.ReadReviewsAsync(project, cancellationToken).ConfigureAwait(false);
@@ -140,7 +145,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         var headKey = pullRequest.HeadSha ?? "";
         if (!string.IsNullOrEmpty(headKey)
             && _snapshotCache.TryGetValue((location.ProjectStateId, pullRequest.Number, headKey), out var cached))
@@ -185,7 +190,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         using var command = Claim(location.ProjectStateId, pullRequest.Number);
         var token = await RequireProjectTokenAsync(project, cancellationToken).ConfigureAwait(false);
         var client = ResolveClient(project.Provider);
@@ -245,7 +250,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(pullRequest);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         using var command = Claim(location.ProjectStateId, pullRequest.Number);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, roundNumber);
@@ -368,7 +373,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         ArgumentNullException.ThrowIfNull(pullRequest);
         ArgumentNullException.ThrowIfNull(update);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         using var command = Claim(location.ProjectStateId, pullRequest.Number);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, update.RoundNumber);
@@ -395,7 +400,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         ArgumentNullException.ThrowIfNull(pullRequest);
         ArgumentNullException.ThrowIfNull(request);
 
-        var location = TaskPreparationService.ProjectLocation(_workspace.State, project);
+        var location = _workspace.ReviewLocation(project);
         using var command = Claim(location.ProjectStateId, pullRequest.Number);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, request.RoundNumber);
@@ -627,14 +632,14 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
 
     private NativeAccount? ResolveCurrentAccount(RepositoryIdentity project)
     {
-        var registration = _workspace.State.Projects
+        var registration = _workspace.ReviewState.Projects
             .FirstOrDefault(item => item.Registration.Identity == project)?.Registration;
         if (registration?.ConnectionId is not { } connectionId)
         {
             return null;
         }
 
-        var connection = _workspace.State.Connections
+        var connection = _workspace.ReviewState.Connections
             .FirstOrDefault(c => c.Connection.Id == connectionId)?.Connection;
         return connection is null ? null : new NativeAccount(connection.AccountId, connection.LastKnownLogin);
     }
@@ -675,7 +680,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
 
     private string BuildContextMap(RepositoryIdentity project, string branch, string revision)
     {
-        var setup = _workspace.State.Projects
+        var setup = _workspace.ReviewState.Projects
             .FirstOrDefault(item => item.Registration.Identity == project)?.Setup;
         if (setup is not null)
         {
