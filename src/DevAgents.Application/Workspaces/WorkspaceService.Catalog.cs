@@ -180,23 +180,29 @@ public sealed partial class WorkspaceService
 
     public async Task<WorkspaceCatalogPreview> ReadCatalogDirectoryAsync(string root, CancellationToken cancellationToken)
     {
+        var state = await ReadCatalogStateAsync(root, cancellationToken).ConfigureAwait(false);
+        return new(state.DiscoveredCheckouts, state.Projects.Select(observation =>
+            new WorkspaceProjectPreview(observation, [], [], [])).ToArray());
+    }
+
+    internal async Task<WorkspaceState> ReadCatalogStateAsync(string root, CancellationToken cancellationToken)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         var current = State;
         if (MatchesCatalogRoot(current.Root, root) && current.Manifest is not null)
         {
-            return new(current.DiscoveredCheckouts, current.Projects.Select(observation =>
-                new WorkspaceProjectPreview(observation, [], [], []))
-                .ToArray());
+            return current;
         }
 
         var document = await manifests.PreviewAsync(root, cancellationToken).ConfigureAwait(false);
         if (document is null)
         {
-            return new([], []);
+            return new(root, null, [], [], []);
         }
 
-        return new(document.Checkouts, document.Manifest.Projects.Select(registration => new WorkspaceProjectPreview(
-            new(registration, null, Empty(IssueSyncState.Pending), null) { IsStartupPreview = true, }, [], [], [])).ToArray());
+        var projects = document.Manifest.Projects.Select(registration =>
+            new ProjectObservation(registration, null, Empty(IssueSyncState.Pending), null) { IsStartupPreview = true, }).ToArray();
+        return new(root, document.Manifest, [], projects, document.Checkouts);
     }
 
     public async Task<WorkspaceCatalogPreview> ReadCatalogContentAsync(string root, WorkspaceCatalogPreview directory,
