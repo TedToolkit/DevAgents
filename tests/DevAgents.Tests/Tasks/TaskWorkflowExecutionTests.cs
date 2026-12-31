@@ -59,6 +59,15 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task BuildFailurePreservesAnalyzerLocationsAndDeduplicatesTheSummaryAsync()
+    {
+        const string guard = "Selection.cs(152,9): error RCS1208: Reduce 'if' nesting";
+        const string parameter = "Selection.cs(158,48): error RCS1231: Make parameter ref read-only";
+        var digest = FailureDigestExtractor.Extract($"{guard}\n{parameter}\nBuild FAILED.\n{guard}\n{parameter}", null);
+        await Assert.That(digest.Split(Environment.NewLine)).IsEquivalentTo(new[] { guard, parameter, "Build FAILED.", });
+    }
+
+    [Test]
     public async Task AgentEffectPolicyEnforcesMonotonicAttenuationAndFrameAsync()
     {
         const AgentEffect full = AgentEffect.ReadRepositoryRevision | AgentEffect.InspectSemanticCode
