@@ -764,13 +764,12 @@ public sealed partial class TaskPreparationService
         var location = ProjectLocation(state, project);
         await workflowCoordinator.ReconcileOpenPullRequestsAsync(
             location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
-        var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
         if (state.Root is not { } root)
         {
             return;
         }
 
-        await RecoverQueuedStartsAsync(root, location, project, data, cancellationToken).ConfigureAwait(false);
+        await RecoverQueuedStartsAsync(root, location, project, cancellationToken).ConfigureAwait(false);
     }
 
 #pragma warning disable RCS1231
@@ -1106,8 +1105,7 @@ public sealed partial class TaskPreparationService
             }
 
             // A prerequisite may have merged while the application was closed.
-            data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
-            await RecoverQueuedStartsAsync(state.Root, location, project, data, cancellationToken).ConfigureAwait(false);
+            data = await RecoverQueuedStartsAsync(state.Root, location, project, cancellationToken).ConfigureAwait(false);
         }
 
         if (activity is null)
@@ -1136,27 +1134,37 @@ public sealed partial class TaskPreparationService
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task RecoverQueuedStartsAsync(string root, (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location,
-        RepositoryIdentity project, TaskProjectData data, CancellationToken cancellationToken)
+    private async Task<TaskProjectData> RecoverQueuedStartsAsync(string root,
+        (Guid WorkspaceId, Guid ProjectStateId, string Checkout) location, RepositoryIdentity project, CancellationToken cancellationToken)
     {
-        var executor = workflowCoordinator!;
-        var candidates = data.Tasks.Where(task => IsPendingStart(task, data.Tasks)
-            && !executor.IsRunning(location.ProjectStateId, task.Id)).OrderBy(task => task.QueueOrder).ToArray();
-        if (candidates.Length == 0)
-        {
-            return;
-        }
-
-        foreach (var task in candidates)
+        // Startup and delivery refresh can overlap. Serialize only queue scans and admission, never the actual work.
+        var gate = _recoveryGates.GetOrAdd(location.ProjectStateId, static _ => new(static () => 1));
+        await gate.AcquireAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!WorkspacePaths.SamePath(root, workspace.State.Root) || ProjectLocation(workspace.State, project) != location)
+            var data = await store.ReadAsync(location.ProjectStateId, project, location.Checkout, cancellationToken).ConfigureAwait(false);
+            var executor = workflowCoordinator!;
+            foreach (var task in data.Tasks.Where(item => IsPendingStart(item, data.Tasks)).OrderBy(item => item.QueueOrder))
             {
-                return;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!WorkspacePaths.SamePath(root, workspace.State.Root) || ProjectLocation(workspace.State, project) != location)
+                {
+                    break;
+                }
+
+                if (!executor.IsRunning(location.ProjectStateId, task.Id))
+                {
+                    await executor.StartOrResumeAsync(root, location.ProjectStateId, project, task.Id, ValidateQueuedTaskAsync,
+                        cancellationToken).ConfigureAwait(false);
+                }
             }
 
-            await executor.StartOrResumeAsync(root, location.ProjectStateId, project, task.Id, ValidateQueuedTaskAsync,
-                cancellationToken).ConfigureAwait(false);
+            return data;
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 

@@ -216,6 +216,30 @@ internal sealed class IssueDefinitionPlanningTests
     }
 
     [Test]
+    public async Task ConcurrentDeliveryRefreshAndStartupDoNotDispatchAnAcceptedStartTwiceAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var selection = fixture.Service.State.Projects.Single().Issues.Issues.Single().Reference;
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var prepared = await tasks.PrepareAsync(project, [selection,], true, CancellationToken.None).ConfigureAwait(false);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var executor = new RecordingExecutor() { AcceptStart = release.Task, };
+        var (_, reopened) = Services(fixture, agent, runtime, executor);
+        var restart = reopened.ReconcileAfterRestartAsync(project, CancellationToken.None);
+        await executor.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        var refresh = reopened.RefreshOpenDeliveriesAsync(project, CancellationToken.None);
+
+        // Keep the executor in the window between receiving Start and reporting IsRunning.
+        await Task.Delay(250).ConfigureAwait(false);
+        release.TrySetResult();
+        await Task.WhenAll(restart, refresh).ConfigureAwait(false);
+        await Assert.That(executor.Started.ToArray()).IsEquivalentTo([prepared.TaskIds.Single(),]);
+    }
+
+    [Test]
     public async Task StartupRecoveryUsesSavedQueueOrderAndSkipsCancelledTasksAsync()
     {
         using var fixture = new WorkspaceFixture();
@@ -259,6 +283,7 @@ internal sealed class IssueDefinitionPlanningTests
                 await model.StopAsync().ConfigureAwait(true);
             }
         }, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(executor.Started.Count).IsEqualTo(2);
         await Assert.That(executor.Started.SequenceEqual([ids[3], ids[1],])).IsTrue();
     }
 
@@ -1033,6 +1058,8 @@ internal sealed class IssueDefinitionPlanningTests
     {
         public TaskCompletionSource Dispatched { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public Task AcceptStart { get; init; } = Task.CompletedTask;
+
         public System.Collections.Concurrent.ConcurrentQueue<int> Started { get; } = [];
 
         public event EventHandler<TaskWorkflowChangedEventArgs>? WorkflowChanged;
@@ -1045,7 +1072,7 @@ internal sealed class IssueDefinitionPlanningTests
 
         public bool IsRunning(in Guid projectStateId, int taskId)
         {
-            return Started.Contains(taskId);
+            return AcceptStart.IsCompleted && Started.Contains(taskId);
         }
 
         public Task StartOrResumeAsync(string root, Guid projectStateId, RepositoryIdentity project, int taskId,
@@ -1057,7 +1084,7 @@ internal sealed class IssueDefinitionPlanningTests
                 Dispatched.TrySetResult();
             }
 
-            return Task.CompletedTask;
+            return AcceptStart;
         }
 
         public Task ReconcileOrphanedRunsAsync(Guid projectStateId, RepositoryIdentity project, string checkout,

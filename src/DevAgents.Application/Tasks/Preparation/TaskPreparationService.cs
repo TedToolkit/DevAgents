@@ -5,6 +5,7 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Schema;
 
@@ -32,6 +33,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
     ITaskDeliveryDiffReader? deliveryDiffs = null) : ITaskService
 {
     private readonly TaskActivityPublisher _activityPublisher = new(workspace, activity, time);
+
+    private readonly ConcurrentDictionary<Guid, DynamicConcurrencyGate> _recoveryGates = [];
 
     private TaskPreparationQueueCoordinator? _queue;
 
