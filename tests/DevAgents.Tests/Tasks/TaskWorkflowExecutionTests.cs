@@ -907,6 +907,28 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    public async Task VerificationRetryOnlyHandsOffTheMatchingWriterFailureAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var id = Guid.NewGuid();
+        var writer = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.Passed, TaskWorkflowActor.Agent, now, now,
+            "sha", "Implementation ready", [], AttemptId: id);
+        var failure = new TaskWorkflowAttempt(1, TaskWorkflowAttemptState.NeedsInput, TaskWorkflowActor.Harness, now, now,
+            "sha", "Check failed", [new(TaskWorkflowEvidenceKind.Verified, "Earlier behavior", null, "sha",
+                RequiresExplicitRetry: true, VerifiedAttemptId: id),]);
+        var retry = new TaskWorkflowAttempt(2, TaskWorkflowAttemptState.ChangesRequested, TaskWorkflowActor.Human, now, now,
+            "sha", "Retry", []);
+        var implementation = new TaskWorkflowStage(1, "Green", TaskWorkflowStageKind.Implementation, [writer,]);
+        var check = new TaskWorkflowStage(2, "Check", TaskWorkflowStageKind.Verification, [failure, retry,]);
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(implementation, check)).IsEqualTo("Earlier behavior");
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(implementation, check with { Attempts = [failure,], })).IsNull();
+        var repeated = implementation with { Attempts = [writer with { AttemptId = Guid.NewGuid(), },], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(repeated, check)).IsNull();
+        var changed = implementation with { Attempts = [writer with { CandidateRevision = "next", },], };
+        await Assert.That(TaskWorkflowSliceExecutor.RetryDiagnostic(changed, check)).IsNull();
+    }
+
+    [Test]
     public async Task RedRepairOnlyReceivesCompilerErrorsFromChangedTestFilesAsync()
     {
         var root = Path.Combine(Environment.CurrentDirectory, "repo");

@@ -80,6 +80,8 @@ public static class CodeSlicePromptBuilder
         sb.AppendLine("You are the Developer agent executing a TDD GREEN stage in an isolated worktree.")
             .AppendLine("Implement clean, minimal production code so the failing Red tests and regression checks pass.")
             .AppendLine("Frame rule: Do NOT weaken or delete existing test assertions to make tests pass.")
+            .AppendLine("Only if an approved criterion explicitly replaces a legacy behavior, update that obsolete expectation "
+                + "with an equally strong check of the new behavior. Preserve all unrelated checks and explain the change.")
             .AppendLine(VERIFICATION_INSTRUCTIONS)
             .AppendLine("End your response with one line: `COMMIT_MESSAGE: feat(<scope>): <concise subject>` summarizing the change.")
             .AppendLine()
