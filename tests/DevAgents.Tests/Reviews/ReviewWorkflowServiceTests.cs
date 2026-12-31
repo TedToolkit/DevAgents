@@ -240,21 +240,22 @@ internal sealed class ReviewWorkflowServiceTests
         await Assert.That(worktreeManager.EnsuredPullRequests.Count).IsEqualTo(1);
         await Assert.That(agentGateway.LastPermit!.WorkingDirectory).IsEqualTo(worktreeManager.LastWorktreePath);
 
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.WorkflowChanged += (_, change) =>
+        {
+            if (change.PullRequestNumber != pr2.Number || change.Status != ReviewExecutionStatus.ReadyForTriage)
+            {
+                return;
+            }
+
+            ready.TrySetResult();
+        };
+
         // Pause PR 51 -> releases concurrency slot so PR 52 runs and completes
         var paused1 = await service.PauseReviewAsync(project, pr1, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(paused1.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Paused);
 
-        for (var i = 0; i < 60; i++)
-        {
-            var s2 = await service.ReadStateAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
-            if (s2.ExecutionStatus == ReviewExecutionStatus.ReadyForTriage)
-            {
-                break;
-            }
-
-            await Task.Delay(25).ConfigureAwait(false);
-        }
-
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(false);
         var final2 = await service.ReadStateAsync(project, pr2, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(final2.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.ReadyForTriage);
 
