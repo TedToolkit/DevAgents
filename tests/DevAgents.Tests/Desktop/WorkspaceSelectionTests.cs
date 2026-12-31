@@ -433,8 +433,10 @@ internal sealed class WorkspaceSelectionTests
                 browser.ShowApplicationHomeCommand.Execute(null);
                 browser.SelectedProjectTab = ProjectTabIndex.REVIEWS;
                 await browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
-                await browser.AggregateReviewFilterWork.ConfigureAwait(true);
-                await Assert.That(browser.VisibleObservedReviews.Count).IsEqualTo(128);
+                Layout(window);
+                var reviewScroll = view.GetVisualDescendants().OfType<ScrollViewer>()
+                    .Single(item => item.Name == "ReviewsScrollViewer");
+                await WaitForRowsAsync((ProjectRowList)reviewScroll.Content!, 128).ConfigureAwait(true);
                 browser.ReviewSearch = "Review";
                 var pending = browser.AggregateReviewFilterWork;
                 browser.SelectEntryCommand.Execute(projects[0]);
