@@ -39,6 +39,9 @@ internal sealed partial class ArchitectureTests
     [Arguments("Application", "Agents,Application.Contracts")]
     [Arguments("Infrastructure", "Application")]
     [Arguments("Desktop", "Application.Contracts")]
+    [Arguments("ImGui.Controls", "")]
+    [Arguments("ImGui", "Application.Contracts,ImGui.Controls")]
+    [Arguments("ImGuiHost", "Application,ImGui,Infrastructure")]
     [Arguments("", "Application,Desktop,Infrastructure")]
     public async Task ProjectReferencesRespectBoundariesAsync(string project, string expected)
     {

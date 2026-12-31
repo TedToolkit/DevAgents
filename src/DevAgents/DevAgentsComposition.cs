@@ -12,7 +12,11 @@ using DevAgents.Application.Contracts.Options;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Tasks;
 using DevAgents.Application.Updates;
+#if IMGUI_HOST
+using DevAgents.ImGui;
+#else
 using DevAgents.Desktop;
+#endif
 using DevAgents.Infrastructure.Activity;
 using DevAgents.Infrastructure.Agents;
 using DevAgents.Infrastructure.Appearance;
@@ -134,7 +138,13 @@ internal static class DevAgentsComposition
 
             logging.AddProvider(new FileLoggerProvider(Path.Combine(stateRoot, "logs")));
         });
+#if IMGUI_HOST
+        services.AddDevAgentsImGuiHostModule();
+        services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AgentRuntimeOptions>>().Value);
+        services.AddImGuiDesktop();
+#else
         services.AddDevAgentsModule();
+#endif
 #if DEBUG
         configure?.Invoke(services);
 #endif

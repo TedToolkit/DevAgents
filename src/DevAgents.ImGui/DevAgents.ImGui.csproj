@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="Hexa.NET.ImGui.ImGui" Alias="Gui" />
+    <ProjectReference Include="../DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+    <ProjectReference Include="../DevAgents.ImGui.Controls/DevAgents.ImGui.Controls.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>
