@@ -14,9 +14,9 @@ namespace DevAgents.Tests;
 
 internal sealed class BulkActionExecutionTests
 {
-    private static readonly RepositoryIdentity GitHub = new(RepositoryPlatform.GitHub, new Uri("https://api.github.com"), 1);
+    private static readonly RepositoryIdentity _gitHub = new(RepositoryPlatform.GitHub, new Uri("https://api.github.com"), 1);
 
-    private static readonly RepositoryIdentity GitLab = new(RepositoryPlatform.GitLab, new Uri("https://gitlab.com"), 1);
+    private static readonly RepositoryIdentity _gitLab = new(RepositoryPlatform.GitLab, new Uri("https://gitlab.com"), 1);
 
     [Test]
     public async Task IssuePreviewChecksSourceAndPreparationStateAsync()
@@ -56,9 +56,9 @@ internal sealed class BulkActionExecutionTests
 
     private static BulkActionTarget IssueTarget(int number)
     {
-        var issue = new NativeIssue(number, number, "Issue", null, GitHub.ApiBaseUri, "open", null,
+        var issue = new NativeIssue(number, number, "Issue", null, _gitHub.ApiBaseUri, "open", null,
             [], [], null, DateTimeOffset.UnixEpoch);
-        return new(BulkTargetKind.Issue, GitHub, number, DefaultBranch: "main", EntityId: number,
+        return new(BulkTargetKind.Issue, _gitHub, number, DefaultBranch: "main", EntityId: number,
             Issue: issue, IssueRevision: "original");
     }
 
@@ -136,7 +136,7 @@ internal sealed class BulkActionExecutionTests
         var workflow = new Workflow();
         var task = operation == BulkOperation.TaskCancel;
         var first = task ? Job(1, TaskDisplayStatus.Running) : Review(1, ReviewExecutionStatus.Running);
-        var other = first with { Project = GitLab, };
+        var other = first with { Project = _gitLab, };
         var stale = first with { Number = 2, };
         var inactive = task ? Job(3, TaskDisplayStatus.Done) : Review(3, ReviewExecutionStatus.Idle);
         var preview = workflow.Select(operation, first, other, first with { }, stale, inactive);
@@ -199,15 +199,15 @@ internal sealed class BulkActionExecutionTests
     public async Task PreparationGroupsByOwnerAndResolvedBranchAsync(BulkOperation operation)
     {
         var workflow = new Workflow();
-        var issue = new BulkActionTarget(BulkTargetKind.Issue, GitHub, 7, DefaultBranch: "main");
-        var preview = workflow.Select(operation, issue, issue with { }, issue with { Project = GitLab, },
+        var issue = new BulkActionTarget(BulkTargetKind.Issue, _gitHub, 7, DefaultBranch: "main");
+        var preview = workflow.Select(operation, issue, issue with { }, issue with { Project = _gitLab, },
             issue with { Number = 8, TargetBranch = "release", }, issue with { Number = 9, TargetBranch = "main", });
         var results = await workflow.ExecuteAsync(preview).ConfigureAwait(false);
 
         await Assert.That(results.Count(i => i.Outcome == BulkActionOutcome.Succeeded)).IsEqualTo(4);
         await Assert.That(workflow.Calls.All(c => c.Operation == operation)).IsTrue();
         (RepositoryIdentity Project, string? Branch, string Numbers)[] expected =
-            [(GitHub, "main", "7,9"), (GitHub, "release", "8"), (GitLab, "main", "7"),];
+            [(_gitHub, "main", "7,9"), (_gitHub, "release", "8"), (_gitLab, "main", "7"),];
         await Assert.That(workflow.Calls.Select(c => (c.Items.Select(i => i.Project).Distinct().Single(),
             c.Items.Select(i => i.EffectiveTargetBranch).Distinct().Single(),
             string.Join(",", c.Items.Select(i => i.Number).Order()))).ToArray())
@@ -253,12 +253,12 @@ internal sealed class BulkActionExecutionTests
 
     private static BulkActionTarget Job(long number, TaskDisplayStatus status)
     {
-        return new(BulkTargetKind.Task, GitHub, number, TaskStatus: status);
+        return new(BulkTargetKind.Task, _gitHub, number, TaskStatus: status);
     }
 
     private static BulkActionTarget Review(long number, ReviewExecutionStatus status)
     {
-        return new(BulkTargetKind.Review, GitHub, number, ReviewStatus: status);
+        return new(BulkTargetKind.Review, _gitHub, number, ReviewStatus: status);
     }
 
     private sealed class Workflow : IProgress<BulkActionProgress>

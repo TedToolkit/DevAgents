@@ -88,7 +88,8 @@ internal sealed partial class TaskPreparationQueueCoordinator(
             // Granularity controls the proposed Tasks. The planner needs the whole selection to assign coverage.
             requestId = Guid.NewGuid();
             _queuedEntries.Add(new(requestId, root, projectStateId, project, name,
-                pending, queue, granularity, time.GetUtcNow()) { Bulk = bulk, });
+                pending, queue, granularity, time.GetUtcNow())
+            { Bulk = bulk, });
             startWorker = !_queueWorkerActive;
             _queueWorkerActive = true;
             snapshot = BuildQueueSnapshotLocked();

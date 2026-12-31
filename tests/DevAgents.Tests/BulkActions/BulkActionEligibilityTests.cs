@@ -15,9 +15,9 @@ namespace DevAgents.Tests;
 
 internal sealed class BulkActionEligibilityTests
 {
-    private static readonly RepositoryIdentity First = new(RepositoryPlatform.GitHub, new Uri("https://api.github.com"), 1);
+    private static readonly RepositoryIdentity _first = new(RepositoryPlatform.GitHub, new Uri("https://api.github.com"), 1);
 
-    private static readonly RepositoryIdentity Second = First with { RepositoryId = 2, };
+    private static readonly RepositoryIdentity _second = _first with { RepositoryId = 2, };
 
     [Test]
     [Arguments("TaskStartOrQueue", "1")]
@@ -27,10 +27,10 @@ internal sealed class BulkActionEligibilityTests
     public async Task TaskActionsRespectIndividualWorkflowStatesAsync(string operation, string eligible)
     {
         var previews = Preview(
-            new("Task", First, 1, TaskStatus: TaskDisplayStatus.Backlog),
-            new("Task", First, 2, TaskStatus: TaskDisplayStatus.Running),
-            new("Task", First, 3, TaskStatus: TaskDisplayStatus.Queued),
-            new("Task", First, 4, TaskStatus: TaskDisplayStatus.Done));
+            new("Task", _first, 1, TaskStatus: TaskDisplayStatus.Backlog),
+            new("Task", _first, 2, TaskStatus: TaskDisplayStatus.Running),
+            new("Task", _first, 3, TaskStatus: TaskDisplayStatus.Queued),
+            new("Task", _first, 4, TaskStatus: TaskDisplayStatus.Done));
 
         await Assert.That(previews.Select(p => p.Operation).ToArray())
             .IsEquivalentTo(["TaskStartOrQueue", "TaskPause", "TaskValidate", "TaskCancel",]);
@@ -40,7 +40,7 @@ internal sealed class BulkActionEligibilityTests
     [Test]
     public async Task StartRejectsUnconfirmedDefinitionsAndCancelledPrerequisitesAsync()
     {
-        var ready = new Target("Task", First, 1, TaskStatus: TaskDisplayStatus.Backlog);
+        var ready = new Target("Task", _first, 1, TaskStatus: TaskDisplayStatus.Backlog);
         var previews = Preview(ready, ready with { Number = 2, HasConfirmationItems = true, },
             ready with { Number = 3, HasCancelledPrerequisites = true, });
 
@@ -56,10 +56,10 @@ internal sealed class BulkActionEligibilityTests
     public async Task ReviewActionsDistinguishActiveIdleAndPausedReviewsAsync(string operation, string eligible)
     {
         var previews = Preview(
-            new("Review", First, 1, ReviewStatus: ReviewExecutionStatus.Idle),
-            new("Review", First, 2, ReviewStatus: ReviewExecutionStatus.Running),
-            new("Review", First, 3, ReviewStatus: ReviewExecutionStatus.Queued),
-            new("Review", First, 4, ReviewStatus: ReviewExecutionStatus.Paused));
+            new("Review", _first, 1, ReviewStatus: ReviewExecutionStatus.Idle),
+            new("Review", _first, 2, ReviewStatus: ReviewExecutionStatus.Running),
+            new("Review", _first, 3, ReviewStatus: ReviewExecutionStatus.Queued),
+            new("Review", _first, 4, ReviewStatus: ReviewExecutionStatus.Paused));
 
         await Assert.That(previews.Select(p => p.Operation).ToArray())
             .IsEquivalentTo(["ReviewStart", "ReviewPause", "ReviewSyncSnapshot", "ReviewCancel",]);
@@ -71,9 +71,9 @@ internal sealed class BulkActionEligibilityTests
     [Arguments("IssuePrepareAndQueue")]
     public async Task PreparationRetainsOwningProjectAndEffectiveBranchAsync(string operation)
     {
-        var issue = new Target("Issue", First, 7, DefaultBranch: "main");
+        var issue = new Target("Issue", _first, 7, DefaultBranch: "main");
         var previews = Preview(issue, issue with { TargetBranch = "main", },
-            issue with { Project = Second, }, issue with { Number = 8, TargetBranch = "release", },
+            issue with { Project = _second, }, issue with { Number = 8, TargetBranch = "release", },
             issue with { Number = 9, });
 
         await Assert.That(previews.Select(p => p.Operation).ToArray())
@@ -84,7 +84,7 @@ internal sealed class BulkActionEligibilityTests
         await Assert.That(preview.IneligibleCount).IsEqualTo(0);
         await Assert.That(preview.IsEnabled).IsTrue();
         (RepositoryIdentity Project, int Number, string? EffectiveTargetBranch)[] expected =
-            [(First, 7, "main"), (Second, 7, "main"), (First, 8, "release"), (First, 9, "main"),];
+            [(_first, 7, "main"), (_second, 7, "main"), (_first, 8, "release"), (_first, 9, "main"),];
         await Assert.That(preview.Items.Where(i => i.IsEligible)
             .Select(i => (i.Project, i.Number, i.EffectiveTargetBranch)).ToArray())
             .IsEquivalentTo(expected);
@@ -96,14 +96,14 @@ internal sealed class BulkActionEligibilityTests
     public async Task PauseWithoutActiveTargetsExplainsWhyDispatchIsDisabledAsync(string kind, string operation)
     {
         var inactive = kind == "Task"
-            ? new Target(kind, First, 7, TaskStatus: TaskDisplayStatus.Backlog)
-            : new Target(kind, First, 7, ReviewStatus: ReviewExecutionStatus.Idle);
-        var previews = Preview(inactive, inactive with { }, inactive with { Project = Second, });
+            ? new Target(kind, _first, 7, TaskStatus: TaskDisplayStatus.Backlog)
+            : new Target(kind, _first, 7, ReviewStatus: ReviewExecutionStatus.Idle);
+        var previews = Preview(inactive, inactive with { }, inactive with { Project = _second, });
         await Assert.That(previews.Any(p => p.Operation == operation)).IsTrue();
         var pause = previews.Single(p => p.Operation == operation);
         await AssertDecisionsAsync(pause, 2, "").ConfigureAwait(false);
         await Assert.That(string.IsNullOrWhiteSpace(pause.DisabledReason)).IsFalse();
-        await Assert.That(pause.Items.Select(i => i.Project).ToArray()).IsEquivalentTo([First, Second,]);
+        await Assert.That(pause.Items.Select(i => i.Project).ToArray()).IsEquivalentTo([_first, _second,]);
     }
 
     private static async Task AssertDecisionsAsync(OperationPreview preview, int selected, string eligible)
@@ -136,14 +136,14 @@ internal sealed class BulkActionEligibilityTests
             return Array.Empty<OperationPreview>();
         }
 
-        var input = JsonSerializer.SerializeToElement(targets, JsonOptions)
-            .Deserialize(preview.GetParameters().Single().ParameterType, JsonOptions);
+        var input = JsonSerializer.SerializeToElement(targets, _jsonOptions)
+            .Deserialize(preview.GetParameters().Single().ParameterType, _jsonOptions);
         var result = preview.Invoke(Activator.CreateInstance(service), [input,]);
-        return JsonSerializer.SerializeToElement(result, JsonOptions).Deserialize<OperationPreview[]>(JsonOptions)
+        return JsonSerializer.SerializeToElement(result, _jsonOptions).Deserialize<OperationPreview[]>(_jsonOptions)
             ?? Array.Empty<OperationPreview>();
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { Converters = { new JsonStringEnumConverter(), }, };
+    private static readonly JsonSerializerOptions _jsonOptions = new() { Converters = { new JsonStringEnumConverter(), }, };
 
     private sealed record Target(string Kind, RepositoryIdentity Project, int Number,
         TaskDisplayStatus? TaskStatus = null, ReviewExecutionStatus? ReviewStatus = null,
