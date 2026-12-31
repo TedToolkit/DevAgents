@@ -224,7 +224,7 @@ public sealed partial class WorkspaceService
         await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
         var manifestClaim = await manifests.ClaimAsync(root, cancellationToken).ConfigureAwait(false);
         await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-        await VerifyManifestAsync(root, document.Revision, cancellationToken).ConfigureAwait(false);
+        await VerifyRegistrationAsync(root, document.Manifest.WorkspaceId, registration, cancellationToken).ConfigureAwait(false);
         if (!ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
             throw new InvalidOperationException("The repository Connection changed.");
@@ -702,7 +702,7 @@ public sealed partial class WorkspaceService
         await using var catalogLifetime = catalogClaim.ConfigureAwait(false);
         var manifestClaim = await manifests.ClaimAsync(context.Root, cancellationToken).ConfigureAwait(false);
         await using var manifestLifetime = manifestClaim.ConfigureAwait(false);
-        await VerifyManifestAsync(context.Root, context.ManifestRevision, cancellationToken).ConfigureAwait(false);
+        await VerifyRegistrationAsync(context.Root, context.WorkspaceId, registration, cancellationToken).ConfigureAwait(false);
         if (connection.CredentialId != context.CredentialId
             || !ConnectionService.Matches(catalogClaim.Catalog, connection))
         {
@@ -757,15 +757,18 @@ public sealed partial class WorkspaceService
         return credential.RefreshToken is not null ? Fingerprint(connection.CredentialId.ToString("N")) : Fingerprint(credential.Token);
     }
 
-    private async Task VerifyManifestAsync(string root, string revision, CancellationToken cancellationToken)
+    private async Task VerifyRegistrationAsync(string root, Guid workspaceId, ProjectRegistration registration,
+        CancellationToken cancellationToken)
     {
+        // The projection revision covers every checkout. Only this project's registration grants authority here.
         var current = await manifests.ReadAsync(root, cancellationToken).ConfigureAwait(false);
-        if (current?.Revision == revision)
+        if (current?.Manifest.WorkspaceId == workspaceId
+            && current.Manifest.Projects.SingleOrDefault(item => item.Identity == registration.Identity) == registration)
         {
             return;
         }
 
-        throw new InvalidOperationException("The Workspace registration changed. Reopen the Workspace.");
+        throw new InvalidOperationException("The selected Project registration changed. Reopen the Workspace.");
     }
 
     private async Task<NativeRepository> VerifyRepositoryAsync(string root, ProjectRegistration registration, string token,

@@ -21,6 +21,34 @@ namespace DevAgents.Tests;
 
 internal sealed class WorkspaceManifestTests
 {
+    [Test]
+    public async Task TaskAuthoritySurvivesSiblingRegistrationButRejectsRebindingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var token = CancellationToken.None;
+        var identity = await fixture.RegisterAsync().ConfigureAwait(false);
+        var registration = fixture.Service.State.Projects.Single().Registration;
+        var sibling = Path.Combine(fixture.Root, "sibling");
+        Directory.CreateDirectory(sibling);
+        await fixture.InspectAsync(fixture.Root, sibling, token).ConfigureAwait(false);
+        var initial = await fixture.Store.OpenAsync(fixture.Root, token).ConfigureAwait(false);
+        var other = registration with
+        {
+            Identity = identity with { RepositoryId = identity.RepositoryId + 1, },
+            CheckoutPath = "sibling",
+            ProjectStateId = Guid.NewGuid(),
+        };
+        await fixture.Store.WriteAsync(fixture.Root, initial.Manifest with { Projects = [registration, other,], },
+            initial.Revision, token).ConfigureAwait(false);
+
+        var context = await fixture.Service.CaptureManualTaskContextAsync(identity, null, token).ConfigureAwait(false);
+        await Assert.That(context.Registration).IsEqualTo(registration);
+        await RepositoryLocalProjectStore.WriteAsync(fixture.Checkout, registration with { ConnectionId = Guid.NewGuid(), },
+            token).ConfigureAwait(false);
+        await Assert.That(() => fixture.Service.CaptureManualTaskContextAsync(identity, null, token))
+            .Throws<InvalidOperationException>();
+    }
+
     /// <summary>Registration persists in the repository and is shared by parent and direct workspace views.</summary>
     [Test]
     public async Task RegistrationReopensWithTheSameProjectStateAsync()
