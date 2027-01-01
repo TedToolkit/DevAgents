@@ -1,6 +1,8 @@
 # State transitions and recovery
 
-DevAgents records commands, immutable attempts, observations, delivery phases and publication receipts. The Application layer builds a Stateless machine for each decision from the current snapshot. It releases the machine after the decision. The existing repository claim, command lock or attempt handle protects the write. No machine object or extra status column is stored.
+DevAgents records commands, immutable attempts, observations, delivery phases and publication receipts. The Application layer constructs a generated TedToolkit.Orchestration.StateMachine instance from the current snapshot for each decision. Synchronous storage checks require synchronous guards and hooks. The adapter rejects incomplete operations to avoid blocking a storage claim. The existing repository claim, command lock or attempt handle protects the write. No machine object or extra status column is stored.
+
+[TaskMachine](../../src/DevAgents.Application.Contracts/Dtos/Lifecycle/TaskMachine.cs) and [ReviewMachine](../../src/DevAgents.Application.Contracts/Dtos/Lifecycle/ReviewMachine.cs) declare the routes. Their generated metadata supplies the public edges. Trigger method names match the lifecycle event with an Async suffix. Diagram highlighting is a presentation choice. Consumers identify an edge by source and event, independent of enumeration order. The public graphs accept unconditional routes only, so `Allows` and trigger execution agree without evaluating guards.
 
 [TaskTransitions](../../src/DevAgents.Application.Contracts/Dtos/Lifecycle/TaskTransitions.cs) and [ReviewTransitions](../../src/DevAgents.Application.Contracts/Dtos/Lifecycle/ReviewTransitions.cs) contain the public edges used by the desktop diagrams and the Application layer. An edge describes an allowed event. The service also checks prerequisites, ownership, current revision and evidence. A repeated notification can refresh metadata without firing an event. An old attempt cannot settle a new one.
 
@@ -55,7 +57,7 @@ A Running attempt can finish once as Passed, ChangesRequested, NeedsInput, Inter
 | ConflictRework, FunctionalConflictEscalated, MergeBlocked, ClosedUnmerged | Follow the recorded rework or owner decision. Recheck approval and branch ownership before writing. |
 | Merged, DeliveredDirect, DeliveredLocal, CompletedInvestigation | Terminal. Evidence can be refreshed without reopening delivery. |
 
-[DeliveryLifecycle](../../src/DevAgents.Application/Tasks/DeliveryLifecycle.cs) checks phase changes. The coordinator still verifies the actual commit, tree and approval request.
+[DeliveryLifecycle](../../src/DevAgents.Application/Tasks/DeliveryLifecycle.cs) maps the exact persisted phase names to internal enum values and checks phase changes. Unphased legacy records may acquire a first phase. Repeated values preserve existing metadata refresh behavior. The coordinator still verifies the actual commit, tree and approval request.
 
 ## Preparation
 

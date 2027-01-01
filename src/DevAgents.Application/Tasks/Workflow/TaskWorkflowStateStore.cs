@@ -327,10 +327,10 @@ internal sealed class TaskWorkflowStateStore(
             return;
         }
 
-        var machine = Lifecycle.Create(TaskDisplayStatus.Queued, TaskTransitions.Edges);
-        await machine.FireAsync(exception is TaskSourceChangedException ? LifecycleTrigger.RequestInput : LifecycleTrigger.Fail)
-            .ConfigureAwait(false);
-        var state = machine.State == TaskDisplayStatus.NeedsInput ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
+        var trigger = exception is TaskSourceChangedException ? LifecycleTrigger.RequestInput : LifecycleTrigger.Fail;
+        var state = Lifecycle.Advance(TaskDisplayStatus.Queued, trigger) == TaskDisplayStatus.NeedsInput
+            ? TaskWorkflowAttemptState.NeedsInput
+            : TaskWorkflowAttemptState.Failed;
         var failure = new TaskWorkflowAttempt(1, state, TaskWorkflowActor.Harness,
             now, now, current.Current.PlanningRevision, exception.Message, [], AttemptId: Guid.NewGuid());
         var stage = new TaskWorkflowStage(1, "Task Completeness Validation", TaskWorkflowStageKind.Validation, [failure,]);

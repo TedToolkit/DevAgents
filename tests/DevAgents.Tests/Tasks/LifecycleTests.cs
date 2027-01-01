@@ -17,8 +17,12 @@ internal sealed class LifecycleTests
     [Test]
     public async Task EveryTaskAndReviewTriggerMatchesThePublishedGraphAsync()
     {
-        await CheckGraphAsync(TaskTransitions.Edges, TaskTransitions.Allows).ConfigureAwait(false);
-        await CheckGraphAsync(ReviewTransitions.Edges, ReviewTransitions.Allows).ConfigureAwait(false);
+        await Assert.That(TaskTransitions.Edges.Count).IsEqualTo(34);
+        await Assert.That(TaskTransitions.Edges.Count(edge => edge.Core)).IsEqualTo(15);
+        await Assert.That(ReviewTransitions.Edges.Count).IsEqualTo(21);
+        await Assert.That(ReviewTransitions.Edges.Count(edge => edge.Core)).IsEqualTo(10);
+        await CheckGraphAsync(TaskTransitions.Edges, TaskTransitions.Allows, Lifecycle.Advance).ConfigureAwait(false);
+        await CheckGraphAsync(ReviewTransitions.Edges, ReviewTransitions.Allows, Lifecycle.Advance).ConfigureAwait(false);
     }
 
     [Test]
@@ -58,6 +62,43 @@ internal sealed class LifecycleTests
     }
 
     [Test]
+    public async Task DeliveryPhaseNamesMatchPersistedIdentifiersAsync()
+    {
+        var persisted = typeof(TaskDeliveryPhases).GetFields().Select(field => (string)field.GetRawConstantValue()!);
+        await Assert.That(Enum.GetNames<DeliveryPhase>().Order()).IsEquivalentTo(persisted.Order());
+    }
+
+    [Test]
+    public async Task DeliveryPreservesLegacyRecordsAndRejectsUnknownPhaseChangesAsync()
+    {
+        DeliveryLifecycle.Check(null, TaskDeliveryPhases.DRAFT_CREATED);
+        DeliveryLifecycle.Check("", TaskDeliveryPhases.LOCAL_BRANCH);
+        DeliveryLifecycle.Check("FuturePhase", "FuturePhase");
+        foreach (var phase in new string?[] { null, "", "1", "approved", " Approved", "Approved,Approved", "FuturePhase", })
+        {
+            await Assert.That(() => DeliveryLifecycle.Check(TaskDeliveryPhases.AWAITING_APPROVAL, phase))
+                .Throws<InvalidOperationException>();
+        }
+
+        await Assert.That(() => DeliveryLifecycle.Check("FuturePhase", TaskDeliveryPhases.APPROVED))
+            .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    public async Task AnalysisGuardsRequireNewEvidenceOrRecoveryAsync()
+    {
+        var ready = new AnalysisMachine(ManagedIssueAnalysisState.Ready);
+        await Assert.That(await ready.CanNeedsInputAsync(false).ConfigureAwait(false)).IsFalse();
+        await ready.NeedsInputAsync(true).ConfigureAwait(false);
+        await Assert.That(ready.State).IsEqualTo(ManagedIssueAnalysisState.NeedsInput);
+        await ready.StaleAsync().ConfigureAwait(false);
+        await Assert.That(await ready.CanMissingAsync(false).ConfigureAwait(false)).IsFalse();
+        await Assert.That(await ready.CanMissingAsync(true).ConfigureAwait(false)).IsTrue();
+        await ready.ReadyAsync(false).ConfigureAwait(false);
+        await Assert.That(ready.State).IsEqualTo(ManagedIssueAnalysisState.Ready);
+    }
+
+    [Test]
     public async Task ReadRetriesAreBoundedAndNeverRetryLostAuthorityAsync()
     {
         var calls = 0;
@@ -74,24 +115,23 @@ internal sealed class LifecycleTests
             .IsFalse();
     }
 
-    private static async Task CheckGraphAsync<T>(IReadOnlyList<LifecycleEdge<T>> edges, Func<T, LifecycleTrigger, bool> allows)
+    private static async Task CheckGraphAsync<T>(
+        IReadOnlyList<LifecycleEdge<T>> edges, Func<T, LifecycleTrigger, bool> allows, Func<T, LifecycleTrigger, T> advance)
         where T : struct, Enum
     {
         foreach (var state in Enum.GetValues<T>())
         {
             foreach (var trigger in Enum.GetValues<LifecycleTrigger>())
             {
-                var machine = Lifecycle.Create(state, edges);
-                await Assert.That(machine.CanFire(trigger)).IsEqualTo(allows(state, trigger));
                 if (allows(state, trigger))
                 {
-                    await machine.FireAsync(trigger).ConfigureAwait(false);
+                    var result = advance(state, trigger);
                     var edge = edges.Single(item => item.From.Equals(state) && item.Trigger == trigger);
-                    await Assert.That(machine.State.Equals(edge.To)).IsTrue();
+                    await Assert.That(result.Equals(edge.To)).IsTrue();
                 }
                 else
                 {
-                    await Assert.That(() => machine.FireAsync(trigger)).Throws<InvalidOperationException>();
+                    await Assert.That(() => advance(state, trigger)).Throws<InvalidOperationException>();
                 }
             }
         }
