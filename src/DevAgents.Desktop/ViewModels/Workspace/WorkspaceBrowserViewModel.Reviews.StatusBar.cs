@@ -183,7 +183,7 @@ internal sealed partial class WorkspaceBrowserViewModel
         {
             foreach (var summary in _reviewWorkflow.GetExecutionSummaries())
             {
-                _reviewExecutionStatuses[(summary.ProjectStateId, summary.PullRequestNumber)] = summary.Status;
+                UpdateReviewStatus(summary.ProjectStateId, summary.PullRequestNumber, summary.Status);
             }
         }
 
@@ -218,6 +218,24 @@ internal sealed partial class WorkspaceBrowserViewModel
             static (status, count) => new ReviewStatusChoice(status, count));
     }
 
+    private void UpdateReviewStatus(Guid projectStateId, int number, ReviewExecutionStatus status)
+    {
+        if (ResolveObservedReviewStatus(projectStateId, number) == status)
+        {
+            return;
+        }
+
+        _reviewExecutionStatuses[(projectStateId, number)] = status;
+        if (SelectedProjectTab != ProjectTabIndex.REVIEWS || SelectedCount == 0
+            || !VisibleObservedReviews.Any(review => review.PullRequest.Number == number
+                && ReviewProject(review)?.Registration.ProjectStateId == projectStateId && IsRowSelected(review)))
+        {
+            return;
+        }
+
+        SelectionRevision++;
+    }
+
     private ReviewExecutionStatus ResolveObservedReviewStatus(in Guid projectStateId, int pullRequestNumber)
     {
         return projectStateId != Guid.Empty
@@ -233,6 +251,18 @@ internal sealed partial class WorkspaceBrowserViewModel
             : rows;
     }
 
+    private void RefreshReviewStatusDisplay()
+    {
+        RefreshReviewStatusSummary();
+        ReviewsModel.RefreshRows();
+        if (!ReviewFilter.HasFilter)
+        {
+            return;
+        }
+
+        FilterReviews();
+    }
+
     private async Task LoadProjectReviewSummariesAsync(RepositoryIdentity project)
     {
         if (_reviewWorkflow is null)
@@ -246,15 +276,10 @@ internal sealed partial class WorkspaceBrowserViewModel
                 .ConfigureAwait(true);
             foreach (var summary in summaries)
             {
-                _reviewExecutionStatuses[(summary.ProjectStateId, summary.PullRequestNumber)] = summary.Status;
+                UpdateReviewStatus(summary.ProjectStateId, summary.PullRequestNumber, summary.Status);
             }
 
-            RefreshReviewStatusSummary();
-            ReviewsModel.RefreshRows();
-            if (ReviewFilter.HasFilter)
-            {
-                FilterReviews();
-            }
+            RefreshReviewStatusDisplay();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
@@ -266,15 +291,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         Dispatcher.UIThread.Post(() =>
         {
-            _reviewExecutionStatuses[(args.ProjectStateId, args.PullRequestNumber)] = args.Status;
-            RefreshReviewStatusSummary();
-            ReviewsModel.RefreshRows();
-            if (!ReviewFilter.HasFilter)
-            {
-                return;
-            }
-
-            FilterReviews();
+            UpdateReviewStatus(args.ProjectStateId, args.PullRequestNumber, args.Status);
+            RefreshReviewStatusDisplay();
         });
     }
 }

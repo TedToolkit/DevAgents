@@ -9,6 +9,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 
+using DevAgents.Application.BulkActions;
 using DevAgents.Application.Chat;
 using DevAgents.Application.Connections;
 using DevAgents.Application.Contracts.Dtos;
@@ -111,13 +112,16 @@ public sealed partial class WorkspaceService
     internal async Task<string?> TryReadProjectTokenAsync(RepositoryIdentity project, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var slot = _slots.Values.FirstOrDefault(item => item.Observation.Registration.Identity == project);
-        if (slot?.Observation.Registration.ConnectionId is not { } connectionId)
+        var owner = _bulkReviewOwner.Value;
+        var registration = owner?.State is { } state
+            ? state.Manifest?.Projects.FirstOrDefault(item => item.Identity == project)
+            : _slots.Values.FirstOrDefault(item => item.Observation.Registration.Identity == project)?.Observation.Registration;
+        if (registration?.ConnectionId is not { } connectionId)
         {
             return null;
         }
 
-        var connection = _catalog.Connections.FirstOrDefault(item => item.Id == connectionId);
+        var connection = (owner?.Catalog ?? _catalog).Connections.FirstOrDefault(item => item.Id == connectionId);
         if (connection is null)
         {
             return null;
@@ -386,7 +390,7 @@ public sealed partial class WorkspaceService
 
     internal Task<IReadOnlyList<TaskWorkspaceContext>> CaptureTaskContextsAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, in CancellationToken cancellationToken, bool groupByIssueBranch = true,
-        string? dispatchTarget = null, TaskDispatchSources? dispatchSources = null)
+        string? dispatchTarget = null, TaskDispatchSources? dispatchSources = null, BulkIssueGroup? bulk = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
@@ -400,6 +404,13 @@ public sealed partial class WorkspaceService
             var issues = await Provider(identity.Provider)
                 .ListIssuesAsync(identity.ApiBaseUri, identity.RepositoryId, authority.Token, ct).ConfigureAwait(false);
             var fresh = IssueIntake.Observe(issues, snapshot.Registration);
+            if (bulk is not null)
+            {
+                var cached = snapshot.CachedIssues;
+                selection = bulk.Revalidate(selection, cached.Issues, cached.State, snapshot.Registration.LastKnownDefaultBranch);
+                selection = bulk.Revalidate(selection, fresh, IssueSyncState.Fresh, authority.Repository.DefaultBranch);
+            }
+
             var sources = SelectSources(fresh, selection, dispatchSources);
             var groups = sources.GroupBy(source => groupByIssueBranch
                 ? IssueTargetBranch.Resolve(source.Issue, authority.Repository.DefaultBranch)
@@ -425,6 +436,11 @@ public sealed partial class WorkspaceService
             if (dispatchTarget is not null && snapshot.CachedIssues.State != IssueSyncState.Fresh)
             {
                 throw new ProviderReadException("Issue synchronization resumed.", false, true, DateTimeOffset.UtcNow.AddSeconds(1));
+            }
+
+            if (bulk is not null)
+            {
+                return;
             }
 
             SelectedSources(snapshot.CachedIssues, selection, dispatchSources);

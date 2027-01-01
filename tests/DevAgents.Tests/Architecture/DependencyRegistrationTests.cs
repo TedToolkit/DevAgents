@@ -31,6 +31,16 @@ namespace DevAgents.Tests;
 internal sealed class DependencyRegistrationTests
 {
     [Test]
+    public async Task BulkOperationsShareOneReservationSetAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"devagents-{Guid.NewGuid():N}", "runtime.json");
+        var provider = DevAgentsComposition.Create(new CodexRuntimeOptions("codex"), new RuntimePreferenceStoreOptions(path));
+        await using var lifetime = provider.ConfigureAwait(false);
+        var service = provider.GetRequiredService<IBulkActionService>();
+        await Assert.That(provider.GetRequiredService<IBulkActionService>()).IsSameReferenceAs(service);
+    }
+
+    [Test]
     public async Task PreviewCompositionResolvesLocalPreparationAsync()
     {
         var path = Path.Combine(Path.GetTempPath(), $"devagents-{Guid.NewGuid():N}", "runtime.json");

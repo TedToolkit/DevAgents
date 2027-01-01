@@ -885,7 +885,7 @@ internal sealed class LocalFirstArchitectureTests
         var coordinator = new TaskPreparationQueueCoordinator(
             TimeProvider.System,
             null,
-            (_, _, _, sources, _, _, _, _) =>
+            (_, _, _, sources, _, _, _, _, _) =>
             {
                 executed.TrySetResult(sources.Count);
                 return Task.FromResult<IReadOnlyList<TaskPreparation>>([]);

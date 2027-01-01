@@ -10,9 +10,11 @@ using System.Text.Json;
 using DevAgents.Agents.Review;
 using DevAgents.Application.Agents;
 using DevAgents.Application.Authorization;
+using DevAgents.Application.BulkActions;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Contracts.Services;
 using DevAgents.Application.Reviews;
+using DevAgents.Application.Tasks;
 using DevAgents.Infrastructure.Issues;
 using DevAgents.Infrastructure.Reviews;
 using DevAgents.Infrastructure.Tasks;
@@ -22,6 +24,91 @@ namespace DevAgents.Tests;
 
 internal sealed class ReviewWorkflowServiceTests
 {
+    [Test]
+    public async Task AggregateSnapshotSyncWritesBothWorkspaceOwnersAsync()
+    {
+        using var first = new WorkspaceFixture();
+        using var second = new WorkspaceFixture();
+        var project = await first.RegisterAsync().ConfigureAwait(false);
+        var workspace = first.Service;
+        var firstId = workspace.State.Projects.Single().Registration.ProjectStateId;
+        var connection = workspace.State.Connections.Single().Connection.Id;
+        try
+        {
+            await workspace.OpenAsync(second.Root, CancellationToken.None).ConfigureAwait(false);
+            await workspace.RegisterAsync(second.Checkout, "origin", connection, false, CancellationToken.None).ConfigureAwait(false);
+            var secondId = workspace.State.Projects.Single().Registration.ProjectStateId;
+            var request = new NativePullRequest(301, 42, "Review", "Body", new("https://github.com/owner/repo/pull/42"),
+                "open", "feature", "main", "head-1", false, [], [], [], null, DateTimeOffset.UnixEpoch);
+            var target = new BulkActionTarget(BulkTargetKind.Review, project, request.Number,
+                ReviewStatus: ReviewExecutionStatus.Idle, ProjectStateId: firstId, WorkspaceRoot: first.Root,
+                PullRequest: request, IsAggregate: true);
+            var gateway = new FakeReviewAgentGateway();
+            var store = new FileTaskRepository();
+            var tasks = new TaskPreparationService(workspace, store, gateway, TimeProvider.System);
+            var issues = new DevAgents.Application.Issues.ManagedIssueService(workspace,
+                new FileManagedIssueRepository(), store, gateway, TimeProvider.System);
+            var rounds = new FileReviewRoundRepository();
+            using var workflow = new ReviewWorkflowService(workspace, rounds,
+                [new FakeReviewProviderClient(),], gateway, issues, TimeProvider.System);
+            var service = new BulkActionService();
+            var preview = service.Preview([target, target with { ProjectStateId = secondId, WorkspaceRoot = second.Root, },])
+                .Single(item => item.Operation == BulkOperation.ReviewSyncSnapshot);
+            var results = await service.ExecuteAsync(preview, true, tasks, workflow, TaskPreparationGranularity.Auto,
+                null, CancellationToken.None).ConfigureAwait(false);
+
+            await Assert.That(results.Count(item => item.Outcome == BulkActionOutcome.Succeeded)).IsEqualTo(2)
+                .Because(string.Join(", ", results.Select(item => $"{item.Target.ProjectStateId} {item.Outcome} {item.Reason}")));
+            await Assert.That(workspace.State.Root).IsEqualTo(second.Root);
+            foreach (var (id, checkout) in new[] { (firstId, first.Checkout), (secondId, second.Checkout), })
+            {
+                var state = await rounds.ReadAsync(id, project, checkout, request.Number, CancellationToken.None).ConfigureAwait(false);
+                await Assert.That(state?.LatestRound?.Stage).IsEqualTo(ReviewRoundStage.Synced);
+            }
+        }
+        finally
+        {
+            await workspace.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task BulkReviewRejectsAnotherRegistrationAfterWorkspaceSwitchAsync()
+    {
+        using var first = new WorkspaceFixture();
+        using var second = new WorkspaceFixture();
+        var project = await first.RegisterAsync().ConfigureAwait(false);
+        await Assert.That(await second.RegisterAsync().ConfigureAwait(false)).IsEqualTo(project);
+        await second.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        var request = new NativePullRequest(301, 42, "Review", "Body", new("https://github.com/owner/repo/pull/42"),
+            "open", "feature", "main", "sha", false, [], [], [], null, DateTimeOffset.UnixEpoch);
+        var target = new BulkActionTarget(BulkTargetKind.Review, project, request.Number,
+            ProjectStateId: first.Service.State.Projects.Single().Registration.ProjectStateId, WorkspaceRoot: first.Root);
+        var gateway = new FakeReviewAgentGateway();
+        var issues = new DevAgents.Application.Issues.ManagedIssueService(first.Service,
+            new FileManagedIssueRepository(), new FileTaskRepository(), gateway, TimeProvider.System);
+        using var workflow = new ReviewWorkflowService(first.Service, new FileReviewRoundRepository(),
+            [new FakeReviewProviderClient(),], gateway, issues, TimeProvider.System);
+        await workflow.InWorkspaceAsync(target, () => workflow.ReadStateAsync(project, request, CancellationToken.None))
+            .ConfigureAwait(false);
+        try
+        {
+            await workflow.InWorkspaceAsync(target, async () =>
+            {
+                await first.Service.OpenAsync(second.Root, CancellationToken.None).ConfigureAwait(false);
+                return await workflow.ReadStateAsync(project, request, CancellationToken.None).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
+            await Assert.That(() => workflow.InWorkspaceAsync(target,
+                () => workflow.StartReviewAsync(project, request, CancellationToken.None))).Throws<KeyNotFoundException>();
+        }
+        finally
+        {
+            // The first service now owns background work in the second fixture's directory.
+            await first.Service.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     [Test]
     public async Task SyncAiReviewTriagePublishWithStaleHeadGeneralFallbackAndReReviewAsync()
     {
@@ -49,6 +136,7 @@ internal sealed class ReviewWorkflowServiceTests
             .ConfigureAwait(false);
         await Assert.That(round1.RoundNumber).IsEqualTo(1);
         await Assert.That(round1.Stage).IsEqualTo(ReviewRoundStage.Synced);
+        await Assert.That(service.GetExecutionSummaries().Single().Status).IsEqualTo(state1.ExecutionStatus);
         await Assert.That(state1.ManagedReviewId).IsNotNull();
         await Assert.That(snapshot1.HeadSha).IsEqualTo("head-1");
 

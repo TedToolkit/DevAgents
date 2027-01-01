@@ -105,6 +105,11 @@ internal sealed partial class WorkspaceBrowserViewModel
     private void RefreshPreparationDisplay()
     {
         RefreshPreparationSelection();
+        if (_bulkActions is not null && SelectedProjectTab == ProjectTabIndex.ISSUES && SelectedCount > 0)
+        {
+            SelectionRevision++;
+        }
+
         PreparationDisplayVersion++;
         OnPropertyChanged(nameof(PreparationDisplayVersion));
         OnPropertyChanged(nameof(SelectedSourceChangeText));
