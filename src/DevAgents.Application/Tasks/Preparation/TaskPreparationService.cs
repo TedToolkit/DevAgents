@@ -37,6 +37,8 @@ public sealed partial class TaskPreparationService(WorkspaceService workspace, I
 
     private readonly ConcurrentDictionary<Guid, DynamicConcurrencyGate> _recoveryGates = [];
 
+    private readonly ConcurrentDictionary<(Guid ProjectStateId, int TaskId), byte> _validating = [];
+
     private TaskPreparationQueueCoordinator? _queue;
 
     private TaskPreparationQueueCoordinator QueueCoordinator

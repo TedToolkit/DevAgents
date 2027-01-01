@@ -12,7 +12,7 @@ using TedToolkit.DependencyInjection;
 
 namespace DevAgents.Application.BulkActions;
 
-[Singleton]
+[Singleton<IBulkActionService>]
 public sealed partial class BulkActionService : IBulkActionService
 {
     public IReadOnlyList<BulkActionPreview> Preview(IReadOnlyList<BulkActionTarget> targets)

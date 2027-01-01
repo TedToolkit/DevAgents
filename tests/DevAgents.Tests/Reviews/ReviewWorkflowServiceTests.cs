@@ -93,7 +93,12 @@ internal sealed class ReviewWorkflowServiceTests
             .ConfigureAwait(false);
         try
         {
-            await first.Service.OpenAsync(second.Root, CancellationToken.None).ConfigureAwait(false);
+            await workflow.InWorkspaceAsync(target, async () =>
+            {
+                await first.Service.OpenAsync(second.Root, CancellationToken.None).ConfigureAwait(false);
+                return await workflow.ReadStateAsync(project, request, CancellationToken.None).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
             await Assert.That(() => workflow.InWorkspaceAsync(target,
                 () => workflow.StartReviewAsync(project, request, CancellationToken.None))).Throws<KeyNotFoundException>();
         }
@@ -131,6 +136,7 @@ internal sealed class ReviewWorkflowServiceTests
             .ConfigureAwait(false);
         await Assert.That(round1.RoundNumber).IsEqualTo(1);
         await Assert.That(round1.Stage).IsEqualTo(ReviewRoundStage.Synced);
+        await Assert.That(service.GetExecutionSummaries().Single().Status).IsEqualTo(state1.ExecutionStatus);
         await Assert.That(state1.ManagedReviewId).IsNotNull();
         await Assert.That(snapshot1.HeadSha).IsEqualTo("head-1");
 

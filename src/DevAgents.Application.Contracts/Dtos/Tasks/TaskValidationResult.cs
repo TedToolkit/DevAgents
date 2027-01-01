@@ -12,4 +12,5 @@ public sealed record TaskValidationResult(
     string Summary,
     IReadOnlyList<TaskConfirmationItem> Issues,
     bool UsedAiReview,
-    bool ReusedCachedProof = false);
+    bool ReusedCachedProof = false,
+    bool AlreadyRunning = false);

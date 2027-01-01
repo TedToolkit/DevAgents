@@ -730,7 +730,7 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
     /// <summary>Flows the captured owner through nested workflow reads and background continuations.</summary>
     private readonly AsyncLocal<ReviewOwner?> _bulkReviewOwner = new();
 
-    private sealed record ReviewOwner(BulkActionTarget Target, WorkspaceState? State, ConnectionCatalog? Catalog);
+    private sealed record ReviewOwner(BulkActionTarget Target, WorkspaceState State, ConnectionCatalog Catalog);
 
     internal WorkspaceState ReviewState
     {
@@ -744,8 +744,8 @@ public sealed partial class WorkspaceService(IWorkspaceManifestStore manifests, 
         Func<Task<ReviewWorkspaceState>> operation, CancellationToken cancellationToken)
     {
         var previous = _bulkReviewOwner.Value;
-        var owner = new ReviewOwner(target, null, null);
-        if (target.IsAggregate && target.WorkspaceRoot is { } root && !WorkspacePaths.SamePath(root, State.Root))
+        var owner = new ReviewOwner(target, State, _catalog);
+        if (target.IsAggregate && target.WorkspaceRoot is { } root && !WorkspacePaths.SamePath(root, owner.State.Root))
         {
             using var catalog = CreateCatalogWorkspace();
             await catalog.OpenCatalogAsync(root, cancellationToken, honorCachedInterval: true).ConfigureAwait(false);

@@ -284,11 +284,7 @@ internal sealed class WorkspaceBulkActionTests
         using var service = new ControlledBulkService(project, operation, disabled) { Reviews = reviews, };
         await DesktopHeadlessAppBuilder.DispatchAsync<bool>(async () =>
         {
-            object[] dependencies = [fixture.Service, samples, reviews, service,];
-            var constructor = typeof(WorkspaceBrowserViewModel).GetConstructors().Single();
-            var arguments = constructor.GetParameters().Select(parameter =>
-                dependencies.FirstOrDefault(parameter.ParameterType.IsInstanceOfType) ?? parameter.DefaultValue).ToArray();
-            using var browser = (WorkspaceBrowserViewModel)constructor.Invoke(arguments);
+            using var browser = new WorkspaceBrowserViewModel(fixture.Service, samples, reviewWorkflow: reviews, bulkActions: service);
             using var cancellation = new CancellationTokenSource();
             var monitor = browser.MonitorAsync(cancellation.Token);
             try
@@ -323,11 +319,8 @@ internal sealed class WorkspaceBulkActionTests
                 await Assert.That(Previews(browser).Count).IsEqualTo(0);
                 browser.ToggleAllCommand.Execute(null);
                 await Assert.That(browser.SelectedCount).IsEqualTo(10);
-                if (arguments.Contains(service))
-                {
-                    await EventuallyAsync(() => Previews(browser).Count > 0).ConfigureAwait(true);
-                }
-
+                await EventuallyAsync(() => Previews(browser).Count > 0).ConfigureAwait(true);
+                await Assert.That(Previews(browser).SelectMany(p => p.Items).All(i => i.Target.WorkspaceRoot == fixture.Root)).IsTrue();
                 await Assert.That(Previews(browser).Select(p => p.Operation).ToArray()).IsEquivalentTo(service.Operations);
                 await check(browser, service).ConfigureAwait(true);
             }

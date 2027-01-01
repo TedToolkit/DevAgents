@@ -21,7 +21,7 @@ public sealed partial class BulkActionService
             target.EntityId ?? target.Issue?.Id ?? target.PullRequest?.Id ?? target.Number);
     }
 
-    public Task<IReadOnlyList<BulkActionItemResult>> ExecuteAsync(
+    internal Task<IReadOnlyList<BulkActionItemResult>> ExecuteAsync(
         BulkActionPreview preview, bool confirmed,
         Func<BulkActionTarget, CancellationToken, Task<BulkActionTarget>> refresh,
         Func<BulkOperation, IReadOnlyList<BulkActionDecision>, CancellationToken, Task<IReadOnlyList<BulkActionItemResult>>> dispatch,

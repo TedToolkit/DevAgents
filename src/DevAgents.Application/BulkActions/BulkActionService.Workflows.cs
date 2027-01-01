@@ -140,6 +140,11 @@ public sealed partial class BulkActionService
         {
             var validation = await tasks.ValidateTaskAsync(target.WorkspaceRoot!, target.ProjectStateId!.Value,
                 target.Project, checked((int)target.Number), cancellationToken).ConfigureAwait(false);
+            if (validation.AlreadyRunning)
+            {
+                return [new(target, BulkActionOutcome.Skipped, BulkReason.PENDING),];
+            }
+
             if (!validation.IsComplete)
             {
                 return [new(target, BulkActionOutcome.Failed, validation.Summary),];

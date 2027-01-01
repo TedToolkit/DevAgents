@@ -2460,9 +2460,29 @@ internal sealed partial class TaskWorkflowExecutionTests
                 "Deliver"),
             CancellationToken.None).ConfigureAwait(false);
 
-        await Assert.That(() => tasks.ValidateTaskAsync(
-            fixture.Root, projectStateId, project, created.Id, CancellationToken.None))
-            .Throws<InvalidDataException>();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtimeFixture.RunHook = async (_, token) =>
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(token).ConfigureAwait(false);
+            return runtimeFixture.Result;
+        };
+        var first = tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            var duplicate = await tasks.ValidateTaskAsync(fixture.Root, projectStateId, project, created.Id, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Assert.That(duplicate.AlreadyRunning).IsTrue();
+            await Assert.That(runtimeFixture.RunCalls).IsEqualTo(1);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await Assert.That(() => first).Throws<InvalidDataException>();
 
         var view = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
         var attempt = view.Tasks.Single(item => item.Task.Id == created.Id)

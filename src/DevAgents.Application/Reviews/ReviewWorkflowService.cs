@@ -238,6 +238,8 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         await _repository.SaveAsync(location.ProjectStateId, project, location.Checkout, updated, cancellationToken)
             .ConfigureAwait(false);
 
+        PublishSummary(location.ProjectStateId, project, pullRequest.Number, updated.ExecutionStatus, roundNumber,
+            round.Diagnostic, hasIsolatedWorktree: false);
         return (updated, snapshot, round);
     }
 

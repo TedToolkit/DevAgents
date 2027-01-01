@@ -178,7 +178,8 @@ internal sealed partial class WorkspaceBrowserViewModel
 
                 yield return new(BulkTargetKind.Issue, owner.Identity, issue.Issue.Number, DefaultBranch: owner.LastKnownDefaultBranch,
                     ProjectStateId: owner.ProjectStateId, EntityId: issue.Issue.Id, Issue: issue.Issue,
-                    WorkspaceRoot: IsAggregateScope ? IssueProjectPath(issue) : RootDirectory, IssueRevision: issue.Revision,
+                    WorkspaceRoot: IsAggregateScope ? _issueOwners[ProjectRows.IssueIdentity(issue)].Root.Path : RootDirectory,
+                    IssueRevision: issue.Revision,
                     SyncState: project.Issues.State, IsStartupPreview: project.IsStartupPreview,
                     IsPreparing: state.Preparing.Contains(source), HasTaskCoverage: state.Covered.Contains(source),
                     IsSample: _taskService?.IsPreview == true, Granularity: PreparationGranularity);
@@ -187,7 +188,8 @@ internal sealed partial class WorkspaceBrowserViewModel
             {
                 yield return new(BulkTargetKind.Review, registration.Identity, review.PullRequest.Number,
                     ReviewStatus: ResolveObservedReviewStatus(review), ProjectStateId: registration.ProjectStateId,
-                    EntityId: review.PullRequest.Id, WorkspaceRoot: IsAggregateScope ? ReviewProjectPath(review) : RootDirectory,
+                    EntityId: review.PullRequest.Id,
+                    WorkspaceRoot: IsAggregateScope ? _reviewOwners[ProjectRows.ReviewIdentity(review)].Root.Path : RootDirectory,
                     PullRequest: review.PullRequest, IsAggregate: IsAggregateScope);
             }
             else if (SelectionKey(row) is { } key)
