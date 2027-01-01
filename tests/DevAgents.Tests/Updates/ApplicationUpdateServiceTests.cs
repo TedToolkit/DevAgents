@@ -132,6 +132,22 @@ internal sealed class ApplicationUpdateServiceTests
     }
 
     [Test]
+    public async Task UnavailableDownloadReturnsToAvailableAsync()
+    {
+        var feed = new FakeReleaseFeedClient(CreateRelease("2026.12.24.1", "Notes"));
+        var updater = new FakeApplicationUpdater() { NextOutcome = UpdaterPrepareOutcome.Unavailable("Try later"), };
+        using var service = CreateService("2026.12.23.0", new InMemoryPreferenceStore(new()), new InMemoryStateStore(),
+            feed, updater, TimeProvider.System);
+        await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
+
+        var state = await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+
+        await Assert.That(state.Stage).IsEqualTo(ApplicationUpdateStage.Available);
+        await Assert.That(state.StatusMessage).IsEqualTo("Try later");
+        await Assert.That(state.FailureMessage).IsNull();
+    }
+
+    [Test]
     public async Task FailedDownloadIsRecoverableAndRetryableAsync()
     {
         var clock = new RuntimeTestClock(new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero));

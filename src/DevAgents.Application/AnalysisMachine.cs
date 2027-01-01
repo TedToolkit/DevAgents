@@ -11,22 +11,26 @@ using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Application;
 
-[StateMachine<ManagedIssueAnalysisState>]
+[StateMachine<ManagedIssueAnalysisState, ManagedIssueAnalysisState>]
 internal sealed partial class AnalysisMachine
 {
+    public required ManagedIssue Previous { get; init; }
+
+    public required ManagedIssue Updated { get; init; }
+
     [TransitionTo(ManagedIssueAnalysisState.Missing, ManagedIssueAnalysisState.Stale,
         ManagedIssueAnalysisState.Failed, Guard = nameof(HasNoDefinition))]
-    public partial void Missing(bool noDefinition);
+    public partial void Missing();
 
     [TransitionTo(ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Stale, ManagedIssueAnalysisState.Failed,
         Guard = nameof(CanRestore))]
-    public partial void Ready(bool changed);
+    public partial void Ready();
 
     [TransitionTo(ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.Stale, ManagedIssueAnalysisState.Failed,
         Guard = nameof(CanRestore))]
-    public partial void NeedsInput(bool changed);
+    public partial void NeedsInput();
 
     [TransitionTo(ManagedIssueAnalysisState.Stale, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Failed)]
@@ -36,14 +40,15 @@ internal sealed partial class AnalysisMachine
         ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Stale)]
     public partial void Failed();
 
-    private static bool HasNoDefinition(bool noDefinition)
+    private bool HasNoDefinition()
     {
-        return noDefinition;
+        return Previous.Current is null;
     }
 
-    private bool CanRestore(bool changed)
+    private bool CanRestore()
     {
         // A refresh can restore the prior definition after stale evidence or a failed read.
-        return changed || State is ManagedIssueAnalysisState.Stale or ManagedIssueAnalysisState.Failed;
+        return Previous.Current != Updated.Current
+            || State is ManagedIssueAnalysisState.Stale or ManagedIssueAnalysisState.Failed;
     }
 }

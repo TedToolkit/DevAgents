@@ -35,8 +35,8 @@ internal sealed partial class ApplicationUpdateMachine
     [TransitionTo(Downloading, Available, Failed)]
     public partial void Download();
 
-    [TransitionTo(Ready, Downloading, Guard = nameof(Prepared))]
-    [TransitionTo(Available, Downloading, Guard = nameof(Unavailable))]
+    [TransitionWhen(Ready, Downloading, UpdaterPrepareStatus.Ready)]
+    [TransitionWhen(Available, Downloading, UpdaterPrepareStatus.Unavailable)]
     [TransitionOtherwiseTo(Failed, Downloading)]
     public partial void FinishDownload(UpdaterPrepareStatus status);
 
@@ -46,15 +46,5 @@ internal sealed partial class ApplicationUpdateMachine
     private static bool SamePackage(string? stagedVersion, string version)
     {
         return stagedVersion is not null && stagedVersion == version;
-    }
-
-    private static bool Prepared(UpdaterPrepareStatus status)
-    {
-        return status == UpdaterPrepareStatus.Ready;
-    }
-
-    private static bool Unavailable(UpdaterPrepareStatus status)
-    {
-        return status == UpdaterPrepareStatus.Unavailable;
     }
 }
