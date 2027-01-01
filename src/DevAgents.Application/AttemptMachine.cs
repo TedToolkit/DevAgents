@@ -9,23 +9,14 @@ using DevAgents.Application.Contracts.Dtos;
 
 using TedToolkit.Orchestration.StateMachine;
 
+using static DevAgents.Application.Contracts.Dtos.TaskWorkflowAttemptState;
+
 namespace DevAgents.Application;
 
-[StateMachine<TaskWorkflowAttemptState>(GenerateTransitionMetadata = true)]
-internal sealed partial class AttemptMachine
-{
-    [TransitionTo(TaskWorkflowAttemptState.Passed, TaskWorkflowAttemptState.Running)]
-    public partial ValueTask PassedAsync();
-
-    [TransitionTo(TaskWorkflowAttemptState.Failed, TaskWorkflowAttemptState.Running)]
-    public partial ValueTask FailedAsync();
-
-    [TransitionTo(TaskWorkflowAttemptState.Interrupted, TaskWorkflowAttemptState.Running)]
-    public partial ValueTask InterruptedAsync();
-
-    [TransitionTo(TaskWorkflowAttemptState.NeedsInput, TaskWorkflowAttemptState.Running)]
-    public partial ValueTask NeedsInputAsync();
-
-    [TransitionTo(TaskWorkflowAttemptState.ChangesRequested, TaskWorkflowAttemptState.Running)]
-    public partial ValueTask ChangesRequestedAsync();
-}
+[TransitionGraph<TaskWorkflowAttemptState>]
+[TransitionTo(Passed, Running)]
+[TransitionTo(Failed, Running)]
+[TransitionTo(Interrupted, Running)]
+[TransitionTo(NeedsInput, Running)]
+[TransitionTo(ChangesRequested, Running)]
+internal static partial class AttemptMachine;

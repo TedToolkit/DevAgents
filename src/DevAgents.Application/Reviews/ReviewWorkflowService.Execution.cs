@@ -364,7 +364,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                     throw new OperationCanceledException(token);
                 }
 
-                await progress.DispatchAsync().ConfigureAwait(false);
+                progress.Dispatch();
                 PublishSummary(projectStateId, project, pullRequest.Number, progress.State, roundNumber,
                     "Syncing PR/MR snapshot...", !string.IsNullOrWhiteSpace(round.WorktreePath));
                 return await client.FetchSnapshotAsync(project, pullRequest.Number, providerToken, currentUser, token)
@@ -373,7 +373,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
             {
                 _reviewGate.Release();
                 acquired = false;
-                Lifecycle.Complete(progress.DeferAsync());
+                progress.Defer();
                 PublishSummary(projectStateId, project, pullRequest.Number, progress.State, roundNumber,
                     "Waiting to retry snapshot sync.", !string.IsNullOrWhiteSpace(round.WorktreePath));
             }).ConfigureAwait(false);

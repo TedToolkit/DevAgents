@@ -9,27 +9,15 @@ using DevAgents.Application.Contracts.Dtos;
 
 using TedToolkit.Orchestration.StateMachine;
 
+using static DevAgents.Application.Contracts.Dtos.PreparationStatus;
+
 namespace DevAgents.Application;
 
-[StateMachine<PreparationStatus>(GenerateTransitionMetadata = true)]
-internal sealed partial class PreparationMachine
-{
-    [TransitionTo(PreparationStatus.Preparing, PreparationStatus.NeedsInput, PreparationStatus.Failed,
-        PreparationStatus.Interrupted)]
-    public partial ValueTask PreparingAsync();
-
-    [TransitionTo(PreparationStatus.Prepared, PreparationStatus.Preparing, PreparationStatus.NeedsInput)]
-    public partial ValueTask PreparedAsync();
-
-    [TransitionTo(PreparationStatus.NeedsInput, PreparationStatus.Preparing)]
-    public partial ValueTask NeedsInputAsync();
-
-    [TransitionTo(PreparationStatus.NoAction, PreparationStatus.Preparing)]
-    public partial ValueTask NoActionAsync();
-
-    [TransitionTo(PreparationStatus.Failed, PreparationStatus.Preparing)]
-    public partial ValueTask FailedAsync();
-
-    [TransitionTo(PreparationStatus.Interrupted, PreparationStatus.Preparing)]
-    public partial ValueTask InterruptedAsync();
-}
+[TransitionGraph<PreparationStatus>]
+[TransitionTo(Preparing, NeedsInput, Failed, Interrupted)]
+[TransitionTo(Prepared, Preparing, NeedsInput)]
+[TransitionTo(NeedsInput, Preparing)]
+[TransitionTo(NoAction, Preparing)]
+[TransitionTo(Failed, Preparing)]
+[TransitionTo(Interrupted, Preparing)]
+internal static partial class PreparationMachine;

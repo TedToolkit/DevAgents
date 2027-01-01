@@ -44,6 +44,6 @@ public static class TaskTransitions
 
     public static bool Allows(TaskDisplayStatus state, LifecycleTrigger trigger)
     {
-        return Edges.Any(edge => edge.From == state && edge.Trigger == trigger);
+        return TaskMachine.TryGetDestination(state, trigger, out _);
     }
 }

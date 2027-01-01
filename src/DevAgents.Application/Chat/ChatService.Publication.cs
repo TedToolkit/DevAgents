@@ -35,11 +35,8 @@ internal sealed partial class ChatService
         await using (claim.ConfigureAwait(false))
         {
             var proposal = Current(claim.Data, context, proposalId, revision);
-            var machine = new ChatDecisionMachine(proposal.Decision.State);
-            var result = approve
-                ? await machine.TryApproveAsync().ConfigureAwait(false)
-                : await machine.TryRejectAsync().ConfigureAwait(false);
-            if (!result.Succeeded)
+            var destination = approve ? ChatDecisionState.Approved : ChatDecisionState.Rejected;
+            if (!ChatDecisionMachine.CanTransition(proposal.Decision.State, destination))
             {
                 if (approve ? proposal.ApprovedAt is null : proposal.Decision.State != ChatDecisionState.Rejected)
                 {
@@ -51,7 +48,7 @@ internal sealed partial class ChatService
                 proposal = proposal with
                 {
                     ApprovedAt = time.GetUtcNow(),
-                    Decision = proposal.Decision with { State = result.Destination, },
+                    Decision = proposal.Decision with { State = destination, },
                 };
                 await ReplaceAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
                 await ExecuteApprovedAsync(claim, proposal, cancellationToken).ConfigureAwait(false);
@@ -59,7 +56,7 @@ internal sealed partial class ChatService
             }
             else
             {
-                await UpdateAsync(claim, proposal, result.Destination, "Rejected by owner.", cancellationToken)
+                await UpdateAsync(claim, proposal, destination, "Rejected by owner.", cancellationToken)
                     .ConfigureAwait(false);
                 await PublishDecisionOutcomeAsync(context, proposal, false, cancellationToken).ConfigureAwait(false);
             }

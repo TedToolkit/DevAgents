@@ -175,7 +175,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
             var machine = new ApplicationUpdateMachine(current.Stage);
             if (!_updater.CanSelfUpdate || current.AvailableRelease is not { } ready
-                || !(await machine.TryRestartAsync().ConfigureAwait(false)).Succeeded)
+                || !machine.TryRestart().Succeeded)
             {
                 return new(false, false, "No downloaded update is ready to install.");
             }
@@ -218,7 +218,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
             if (reset)
             {
                 var machine = new ApplicationUpdateMachine(current.Stage);
-                await machine.ResetAsync().ConfigureAwait(false);
+                machine.Reset();
                 next = next with
                 {
                     Stage = machine.State,
@@ -317,7 +317,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
     {
         var current = State;
         var machine = new ApplicationUpdateMachine(current.Stage);
-        if (!(await machine.TryCheckAsync().ConfigureAwait(false)).Succeeded)
+        if (!machine.TryCheck().Succeeded)
         {
             return current;
         }
@@ -363,11 +363,11 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
             if (userInitiated || current.AvailableRelease is not null)
             {
-                await machine.CheckFailedAsync().ConfigureAwait(false);
+                machine.CheckFailed();
             }
             else
             {
-                await machine.ResetAsync().ConfigureAwait(false);
+                machine.Reset();
             }
 
             return Publish(current with
@@ -381,7 +381,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
         var now = _time.GetUtcNow();
         if (!selection.IsNewer || selection.Release is not { } available)
         {
-            await machine.NoUpdateAsync().ConfigureAwait(false);
+            machine.NoUpdate();
             await DiscardAsync().ConfigureAwait(false);
             LogUpToDate(selection.Summary);
             return Publish(State with
@@ -394,7 +394,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
             });
         }
 
-        await machine.OfferAsync(staged?.Version, available.Version).ConfigureAwait(false);
+        machine.Offer(staged?.Version, available.Version);
         var ready = machine.State == ApplicationUpdateStage.Ready;
         if (staged is not null && !ready)
         {
@@ -420,7 +420,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
     {
         var current = State;
         var machine = new ApplicationUpdateMachine(current.Stage);
-        await machine.DownloadAsync().ConfigureAwait(false);
+        machine.Download();
         await DiscardQuietlyAsync().ConfigureAwait(false);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _downloadCancellation = linkedCts;
@@ -457,7 +457,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
                 },
                 linkedCts.Token).ConfigureAwait(false);
 
-            await machine.FinishDownloadAsync(outcome.Status).ConfigureAwait(false);
+            machine.FinishDownload(outcome.Status);
             var ready = machine.State == ApplicationUpdateStage.Ready;
             var failed = machine.State == ApplicationUpdateStage.Failed;
             return Publish(current with

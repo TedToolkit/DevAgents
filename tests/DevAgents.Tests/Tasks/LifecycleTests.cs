@@ -5,35 +5,22 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using System.Reflection;
-
 using DevAgents.Application;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
-
-using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Tests;
 
 internal sealed class LifecycleTests
 {
     [Test]
-    public async Task SnapshotValidationOnlyUsesUnconditionalRoutesWithoutHooksAsync()
+    public async Task PreparationRefreshPreservesStateWithoutGrantingAnExtraTransitionAsync()
     {
-        await CheckAsync(typeof(DeliveryMachine), DeliveryMachine.Transitions).ConfigureAwait(false);
-        await CheckAsync(typeof(AttemptMachine), AttemptMachine.Transitions).ConfigureAwait(false);
-        await CheckAsync(typeof(PreparationMachine), PreparationMachine.Transitions).ConfigureAwait(false);
-        await CheckAsync(typeof(ChatDecisionMachine), ChatDecisionMachine.Transitions).ConfigureAwait(false);
-
-        static async Task CheckAsync<T>(Type machine, IReadOnlyList<TransitionMetadata<T>> routes)
-            where T : struct, Enum
+        foreach (var status in Enum.GetValues<PreparationStatus>())
         {
-            await Assert.That(routes.All(route => route.Guard is null && !route.IsFallback)).IsTrue();
-            var methods = machine.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
-                | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-            await Assert.That(methods.Any(method => method.IsDefined(typeof(OnEntryAttribute))
-                || method.IsDefined(typeof(OnExitAttribute)) || method.IsDefined(typeof(OnEntryFromAttribute)))).IsFalse();
+            Lifecycle.Prepare(status, status);
+            await Assert.That(PreparationMachine.CanTransition(status, status)).IsFalse();
         }
     }
 
@@ -111,13 +98,13 @@ internal sealed class LifecycleTests
     public async Task AnalysisGuardsRequireNewEvidenceOrRecoveryAsync()
     {
         var ready = new AnalysisMachine(ManagedIssueAnalysisState.Ready);
-        await Assert.That(await ready.CanNeedsInputAsync(false).ConfigureAwait(false)).IsFalse();
-        await ready.NeedsInputAsync(true).ConfigureAwait(false);
+        await Assert.That(ready.CanNeedsInput(false)).IsFalse();
+        ready.NeedsInput(true);
         await Assert.That(ready.State).IsEqualTo(ManagedIssueAnalysisState.NeedsInput);
-        await ready.StaleAsync().ConfigureAwait(false);
-        await Assert.That(await ready.CanMissingAsync(false).ConfigureAwait(false)).IsFalse();
-        await Assert.That(await ready.CanMissingAsync(true).ConfigureAwait(false)).IsTrue();
-        await ready.ReadyAsync(false).ConfigureAwait(false);
+        ready.Stale();
+        await Assert.That(ready.CanMissing(false)).IsFalse();
+        await Assert.That(ready.CanMissing(true)).IsTrue();
+        ready.Ready(false);
         await Assert.That(ready.State).IsEqualTo(ManagedIssueAnalysisState.Ready);
     }
 
@@ -146,11 +133,11 @@ internal sealed class LifecycleTests
         {
             foreach (var trigger in Enum.GetValues<LifecycleTrigger>())
             {
-                if (allows(state, trigger))
+                var edge = edges.SingleOrDefault(item => item.From.Equals(state) && item.Trigger == trigger);
+                await Assert.That(allows(state, trigger)).IsEqualTo(edge is not null);
+                if (edge is not null)
                 {
-                    var result = advance(state, trigger);
-                    var edge = edges.Single(item => item.From.Equals(state) && item.Trigger == trigger);
-                    await Assert.That(result.Equals(edge.To)).IsTrue();
+                    await Assert.That(advance(state, trigger)).IsEqualTo(edge.To);
                 }
                 else
                 {

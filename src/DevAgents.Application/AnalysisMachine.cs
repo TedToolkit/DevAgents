@@ -15,28 +15,28 @@ namespace DevAgents.Application;
 internal sealed partial class AnalysisMachine
 {
     [TransitionTo(ManagedIssueAnalysisState.Missing, ManagedIssueAnalysisState.Stale,
-        ManagedIssueAnalysisState.Failed)]
-    public partial ValueTask MissingAsync(bool noDefinition);
+        ManagedIssueAnalysisState.Failed, Guard = nameof(HasNoDefinition))]
+    public partial void Missing(bool noDefinition);
 
     [TransitionTo(ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Stale, ManagedIssueAnalysisState.Failed,
         Guard = nameof(CanRestore))]
-    public partial ValueTask ReadyAsync(bool changed);
+    public partial void Ready(bool changed);
 
     [TransitionTo(ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.Stale, ManagedIssueAnalysisState.Failed,
         Guard = nameof(CanRestore))]
-    public partial ValueTask NeedsInputAsync(bool changed);
+    public partial void NeedsInput(bool changed);
 
     [TransitionTo(ManagedIssueAnalysisState.Stale, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Failed)]
-    public partial ValueTask StaleAsync();
+    public partial void Stale();
 
     [TransitionTo(ManagedIssueAnalysisState.Failed, ManagedIssueAnalysisState.Missing,
         ManagedIssueAnalysisState.Ready, ManagedIssueAnalysisState.NeedsInput, ManagedIssueAnalysisState.Stale)]
-    public partial ValueTask FailedAsync();
+    public partial void Failed();
 
-    private static bool CanMissing(bool noDefinition)
+    private static bool HasNoDefinition(bool noDefinition)
     {
         return noDefinition;
     }

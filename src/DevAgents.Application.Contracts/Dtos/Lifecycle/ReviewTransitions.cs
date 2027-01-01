@@ -61,6 +61,6 @@ public static class ReviewTransitions
 
     public static bool Allows(ReviewExecutionStatus state, LifecycleTrigger trigger)
     {
-        return Edges.Any(edge => edge.From == state && edge.Trigger == trigger);
+        return ReviewMachine.TryGetDestination(state, trigger, out _);
     }
 }
