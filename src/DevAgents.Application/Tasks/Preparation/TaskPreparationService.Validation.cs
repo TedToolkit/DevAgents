@@ -19,10 +19,24 @@ namespace DevAgents.Application.Tasks;
 
 public sealed partial class TaskPreparationService
 {
-    public Task<TaskValidationResult> ValidateTaskAsync(
+    public async Task<TaskValidationResult> ValidateTaskAsync(
         string root, Guid projectStateId, RepositoryIdentity project, int id, CancellationToken cancellationToken)
     {
-        return ValidateCoreAsync(root, projectStateId, project, id, null, null, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var key = (projectStateId, id);
+        if (!_validating.TryAdd(key, 0))
+        {
+            return new(false, "Task validation is already running.", [], false, AlreadyRunning: true);
+        }
+
+        try
+        {
+            return await ValidateCoreAsync(root, projectStateId, project, id, null, null, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _validating.TryRemove(key, out _);
+        }
     }
 
     private async Task<TaskValidationResult> ValidateQueuedTaskAsync(

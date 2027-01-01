@@ -241,6 +241,7 @@ internal sealed partial class WorkspaceBrowserViewModel
 
     partial void OnTaskBusyChanged(bool value)
     {
+        ExecuteBulkActionCommand.NotifyCanExecuteChanged();
         RefreshTaskControlAvailability();
     }
 
@@ -632,7 +633,8 @@ internal sealed partial class WorkspaceBrowserViewModel
     {
         get
         {
-            return _taskService is not null && !TaskBusy && IsScopeReadyForPrepare
+            return _taskService is not null && !TaskBusy && !BulkPending && IsScopeReadyForPrepare
+                && (_bulkActions is null || _reviewWorkflow is null || BulkPreviews.Any(item => item.IsEnabled))
                 && PreparationSelection.Any(issue => !PreparationFor(issue).Disabled);
         }
     }
@@ -704,21 +706,33 @@ internal sealed partial class WorkspaceBrowserViewModel
     [RelayCommand]
     private Task PrepareCurrentActionAsync(CancellationToken cancellationToken)
     {
-        return CanPrepareIssues ? PrepareSelectedAsync(QueuePreparedTasks, PreparationSelection, cancellationToken) : Task.CompletedTask;
+        return CanPrepareIssues ? PrepareSelectionAsync(QueuePreparedTasks, cancellationToken) : Task.CompletedTask;
     }
 
     [RelayCommand]
     private Task PrepareOnlyAsync(CancellationToken cancellationToken)
     {
-        return PrepareSelectedAsync(false, PreparationSelection, cancellationToken);
+        return PrepareSelectionAsync(false, cancellationToken);
     }
 
     [RelayCommand]
     private Task PrepareAndQueueAsync(CancellationToken cancellationToken)
     {
-        return PrepareSelectedAsync(true, PreparationSelection, cancellationToken);
+        return PrepareSelectionAsync(true, cancellationToken);
     }
 #pragma warning restore RCS1231
+
+    private Task PrepareSelectionAsync(bool queue, in CancellationToken cancellationToken)
+    {
+        if (_bulkActions is null || _reviewWorkflow is null)
+        {
+            return PrepareSelectedAsync(queue, PreparationSelection, cancellationToken);
+        }
+
+        var operation = queue ? BulkOperation.IssuePrepareAndQueue : BulkOperation.IssuePrepareOnly;
+        ExecuteBulkAction(BulkPreviews.FirstOrDefault(item => item.Operation == operation));
+        return Task.CompletedTask;
+    }
 
     private async Task PrepareSelectedAsync(bool queue, IReadOnlyList<ObservedIssue> selected, CancellationToken cancellationToken)
     {

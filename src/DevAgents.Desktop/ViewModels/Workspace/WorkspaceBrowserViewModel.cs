@@ -82,9 +82,11 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         IManagedIssueService? managedIssues = null, IProjectObjectResolver? resolver = null,
         WorkspaceServiceOptions? workspaceOptions = null, IRuntimeService? runtime = null,
         IReviewWorkflowService? reviewWorkflow = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IBulkActionService? bulkActions = null)
     {
         _workspace = workspace;
+        _bulkActions = bulkActions;
         _runtime = runtime;
         _reviewWorkflow = reviewWorkflow;
         _taskService = tasks;
@@ -523,6 +525,7 @@ internal sealed partial class WorkspaceBrowserViewModel : ObservableObject, IDis
         OnPropertyChanged(nameof(IsProjectLoading));
         OnPropertyChanged(nameof(IsProjectReadyForActions));
         OnPropertyChanged(nameof(IsScopeReadyForPrepare));
+        ExecuteBulkActionCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanBrowseScope));
         OnPropertyChanged(nameof(CanChangeScopeSettings));
         OnPropertyChanged(nameof(CanPrepareIssues));

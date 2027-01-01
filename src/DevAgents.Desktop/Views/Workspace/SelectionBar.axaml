@@ -1,17 +1,55 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
              xmlns:services="using:DevAgents.Desktop.Services"
              x:Class="DevAgents.Desktop.Views.SelectionBar" x:DataType="vm:WorkspaceBrowserViewModel">
-    <StackPanel Orientation="Horizontal" Spacing="10" Margin="6,4,0,0">
-        <CheckBox AutomationProperties.Name="{DynamicResource Loc.Selection.SelectAll}" IsThreeState="True"
-                  IsEnabled="{Binding HasMatches}" IsChecked="{Binding AllSelected, Mode=OneWay}"
-                  Command="{Binding ToggleAllCommand}" />
-        <Button Classes="breadcrumb" Content="{DynamicResource Loc.Selection.SelectAll}" IsEnabled="{Binding HasMatches}"
-                services:DisabledTooltip.Reason="{DynamicResource Loc.Menu.NoMatchingItems}"
-                Command="{Binding ToggleAllCommand}" />
-        <TextBlock x:Name="SelectedCount" Text="{Binding SelectedCount}" VerticalAlignment="Center" />
-        <Button x:Name="ClearSelection" Content="{DynamicResource Loc.Selection.ClearAll}"
-                Command="{Binding ClearSelectionCommand}" />
-    </StackPanel>
+    <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="6,4,0,0">
+            <WrapPanel ItemSpacing="10">
+                <CheckBox AutomationProperties.Name="{DynamicResource Loc.Selection.SelectAll}" IsThreeState="True"
+                          IsEnabled="{Binding HasMatches}" IsChecked="{Binding AllSelected, Mode=OneWay}"
+                          Command="{Binding ToggleAllCommand}" />
+                <Button Classes="breadcrumb" Content="{DynamicResource Loc.Selection.SelectAll}" IsEnabled="{Binding HasMatches}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Menu.NoMatchingItems}"
+                        Command="{Binding ToggleAllCommand}" />
+                <TextBlock x:Name="SelectedCount" Text="{Binding SelectedCount}" VerticalAlignment="Center"
+                           AutomationProperties.Name="{Binding SelectedCountDescription}" />
+                <Button x:Name="ClearSelection" Content="{DynamicResource Loc.Selection.ClearAll}"
+                        Command="{Binding ClearSelectionCommand}" />
+            </WrapPanel>
+            <ItemsControl ItemsSource="{Binding BulkChoices}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:BulkActionChoice">
+                        <StackPanel Margin="0,4,8,0" MaxWidth="320">
+                            <Button Command="{Binding Command}" CommandParameter="{Binding Preview}"
+                                    AutomationProperties.Name="{Binding Label}" services:DisabledTooltip.Reason="{Binding DisabledReason}">
+                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                            </Button>
+                            <TextBlock Text="{Binding DisabledReason}" TextWrapping="Wrap" Classes="muted"
+                                       IsVisible="{Binding !Preview.IsEnabled}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel IsVisible="{Binding BulkConfirmationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Text="{Binding BulkConfirmationText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Content="{DynamicResource Loc.Selection.Confirm}" Command="{Binding ConfirmBulkActionCommand}" Margin="8,4" />
+                <Button Content="{DynamicResource Loc.Selection.Decline}" Command="{Binding DeclineBulkActionCommand}" />
+            </WrapPanel>
+            <TextBlock Text="{Binding BulkSummary}" TextWrapping="Wrap"
+                       IsVisible="{Binding BulkSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Expander Header="{DynamicResource Loc.Selection.Details}" MaxHeight="160"
+                      IsVisible="{Binding BulkDetails, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <SelectableTextBlock Text="{Binding BulkDetails}" TextWrapping="Wrap" />
+                </ScrollViewer>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

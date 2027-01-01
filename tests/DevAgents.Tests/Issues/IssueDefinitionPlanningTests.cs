@@ -7,6 +7,7 @@
 
 using System.Text.Json;
 
+using DevAgents.Application.BulkActions;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Issues;
 using DevAgents.Application.Runtimes;
@@ -18,6 +19,75 @@ namespace DevAgents.Tests;
 
 internal sealed class IssueDefinitionPlanningTests
 {
+    [Test]
+    public async Task BulkPreparationSkipsChangedIssueAndPreparesSameBranchSiblingAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var first = fixture.Issues.Single();
+        var second = first with { Id = 92, Number = 2, Url = new("https://github.com/owner/repo/issues/2"), };
+        fixture.Issues = [first, second,];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var stateId = observation.Registration.ProjectStateId;
+        var targets = observation.Issues.Issues.Select(item => new BulkActionTarget(BulkTargetKind.Issue,
+            project, item.Issue.Number, DefaultBranch: observation.Registration.LastKnownDefaultBranch,
+            ProjectStateId: stateId, EntityId: item.Issue.Id, Issue: item.Issue, WorkspaceRoot: fixture.Root,
+            IssueRevision: item.Revision)).ToArray();
+        var service = new BulkActionService();
+        var preview = service.Preview(targets).Single(action => action.Operation == BulkOperation.IssuePrepareOnly);
+        await Assert.That(preview.EligibleCount).IsEqualTo(2);
+        fixture.Issues = [first, second with { Body = "Changed after preview", },];
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var reviews = new ReviewDetailDesktopTests.StubReviewWorkflowService(stateId, project,
+            new NativePullRequest(3, 3, "Review", "Body", new("https://github.com/owner/repo/pull/3"), "open",
+                "feature", "main", "sha", false, [], [], [], null, DateTimeOffset.UnixEpoch));
+        var results = await service.ExecuteAsync(preview, true, tasks, reviews, TaskPreparationGranularity.Auto,
+            null, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(results.Single(item => item.Target.Number == 1).Outcome).IsEqualTo(BulkActionOutcome.Succeeded);
+        var skipped = results.Single(item => item.Target.Number == 2);
+        await Assert.That(skipped.Outcome).IsEqualTo(BulkActionOutcome.Skipped);
+        await Assert.That(skipped.Reason).IsEqualTo(BulkReason.CHANGED);
+        await Assert.That(agent.RunCalls).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task BulkMergeSkipsEntireGroupWhenOneIssueGainsCoverageAfterPreviewAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var first = fixture.Issues.Single();
+        var second = first with { Id = 92, Number = 2, Url = new("https://github.com/owner/repo/issues/2"), };
+        fixture.Issues = [first, second,];
+        var project = await fixture.RegisterAsync().ConfigureAwait(false);
+        var observation = fixture.Service.State.Projects.Single();
+        var stateId = observation.Registration.ProjectStateId;
+        var targets = observation.Issues.Issues.Select(item => new BulkActionTarget(BulkTargetKind.Issue,
+            project, item.Issue.Number, DefaultBranch: observation.Registration.LastKnownDefaultBranch,
+            ProjectStateId: stateId, EntityId: item.Issue.Id, Issue: item.Issue, WorkspaceRoot: fixture.Root,
+            IssueRevision: item.Revision, Granularity: TaskPreparationGranularity.MergeIntoOne)).ToArray();
+        var service = new BulkActionService();
+        var preview = service.Preview(targets).Single(action => action.Operation == BulkOperation.IssuePrepareOnly);
+        await Assert.That(preview.EligibleCount).IsEqualTo(2);
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        var source = observation.Issues.Issues.Single(item => item.Issue.Number == 2).Reference;
+        await tasks.PrepareAsync(project, [source,], false, CancellationToken.None).ConfigureAwait(false);
+        var reviews = new ReviewDetailDesktopTests.StubReviewWorkflowService(stateId, project,
+            new NativePullRequest(3, 3, "Review", "Body", new("https://github.com/owner/repo/pull/3"), "open",
+                "feature", "main", "sha", false, [], [], [], null, DateTimeOffset.UnixEpoch));
+        var results = await service.ExecuteAsync(preview, true, tasks, reviews, TaskPreparationGranularity.MergeIntoOne,
+            null, CancellationToken.None).ConfigureAwait(false);
+        var sibling = results.Single(item => item.Target.Number == 1);
+        var covered = results.Single(item => item.Target.Number == 2);
+        await Assert.That(sibling.Outcome).IsEqualTo(BulkActionOutcome.Skipped);
+        await Assert.That(sibling.Reason).IsEqualTo(BulkReason.CHANGED);
+        await Assert.That(covered.Outcome).IsEqualTo(BulkActionOutcome.Skipped);
+        await Assert.That(covered.Reason).IsEqualTo(BulkReason.COVERED);
+        await Assert.That(agent.RunCalls).IsEqualTo(1);
+    }
+
     [Test]
     public async Task StartupFailureBeforeFirstAttemptIsVisibleAfterReopeningAsync()
     {
@@ -276,11 +346,13 @@ internal sealed class IssueDefinitionPlanningTests
             {
                 await model.Browser.OpenFolderAsync(fixture.Root).ConfigureAwait(true);
                 await executor.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
+                await model.Browser.WaitForPendingRefreshWorkAsync().ConfigureAwait(true);
                 return true;
             }
             finally
             {
                 await model.StopAsync().ConfigureAwait(true);
+                await fixture.Service.CloseAsync(CancellationToken.None).ConfigureAwait(true);
             }
         }, CancellationToken.None).ConfigureAwait(false);
         await Assert.That(executor.Started.Count).IsEqualTo(2);
@@ -501,7 +573,7 @@ internal sealed class IssueDefinitionPlanningTests
         var stages = new List<PreparationStage>();
         var errors = new List<string?>();
         var coordinator = new TaskPreparationQueueCoordinator(TimeProvider.System, null,
-            async (_, _, _, selection, _, _, progress, token) =>
+            async (_, _, _, selection, _, _, progress, _, token) =>
             {
                 calls.AddRange(selection);
                 progress(PreparationStage.Generating);
@@ -530,6 +602,10 @@ internal sealed class IssueDefinitionPlanningTests
         var third = first with { IssueId = first.IssueId + 2, };
         coordinator.Enqueue(null, null, project, "test", [first, first, third,], false, TaskPreparationGranularity.OnePerIssue);
         var id = coordinator.Enqueue(null, null, project, "test", [second,], false, TaskPreparationGranularity.Auto);
+        var bulk = new BulkIssueGroup(BulkOperation.IssuePrepareOnly, []);
+        coordinator.Enqueue(null, null, project, "test", [first, second,], false, TaskPreparationGranularity.Auto, bulk);
+        await Assert.That(bulk.Completion.Task.IsCompletedSuccessfully).IsTrue();
+        await Assert.That(bulk.Skipped.Count).IsEqualTo(2);
         var duplicate = coordinator.Enqueue(null, null, project, "test", [second,], false, TaskPreparationGranularity.Auto);
         await Assert.That(() => coordinator.Enqueue(null, null, project, "test", [first, first with { IssueId = 700, },],
             false, TaskPreparationGranularity.MergeIntoOne)).Throws<InvalidOperationException>();
