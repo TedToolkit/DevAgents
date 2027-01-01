@@ -97,15 +97,25 @@ internal sealed class LifecycleTests
     [Test]
     public async Task AnalysisGuardsRequireNewEvidenceOrRecoveryAsync()
     {
-        var ready = new AnalysisMachine(ManagedIssueAnalysisState.Ready);
-        await Assert.That(ready.CanNeedsInput(false)).IsFalse();
-        ready.NeedsInput(true);
-        await Assert.That(ready.State).IsEqualTo(ManagedIssueAnalysisState.NeedsInput);
-        ready.Stale();
-        await Assert.That(ready.CanMissing(false)).IsFalse();
-        await Assert.That(ready.CanMissing(true)).IsTrue();
-        ready.Ready(false);
-        await Assert.That(ready.State).IsEqualTo(ManagedIssueAnalysisState.Ready);
+        var native = new NativeIssue(1, 1, "Title", null, new("https://example.com/issues/1"), "open", null, [], [], null, default);
+        var source = new ObservedIssue(native, "revision", true);
+        var definition = new IssueDefinition(1, 1, source.Reference, "Title", "", "", [], [], [], [], [],
+            new(default, "main", null, null, null, null, null, null, [], true));
+        var missing = new ManagedIssue(1, [source,], []);
+        var ready = missing with { Definitions = [definition,], };
+        var question = definition with { OpenQuestions = ["Why?",], };
+        var needsInput = ready with { Definitions = [question,], };
+        var stale = ready with { ObservationStale = true, };
+        var unchanged = new AnalysisMachine(ready.AnalysisState) { Previous = ready, Updated = ready, };
+
+        await Assert.That(unchanged.CanFire(ManagedIssueAnalysisState.NeedsInput)).IsFalse();
+        Lifecycle.Analyze(ready, ready);
+        Lifecycle.Analyze(ready, needsInput);
+        Lifecycle.Analyze(needsInput, ready);
+        Lifecycle.Analyze(stale, ready);
+        Lifecycle.Analyze(ready with { Diagnostic = "Read failed", }, ready);
+        Lifecycle.Analyze(missing with { ObservationStale = true, }, missing);
+        await Assert.That(() => Lifecycle.Analyze(stale, missing)).Throws<InvalidOperationException>();
     }
 
     [Test]

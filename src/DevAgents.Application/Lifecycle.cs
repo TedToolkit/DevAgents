@@ -20,16 +20,12 @@ internal static class Lifecycle
 
     internal static TaskDisplayStatus Advance(TaskDisplayStatus state, LifecycleTrigger trigger)
     {
-        var machine = new TaskMachine(state);
-        machine.Fire(trigger);
-        return machine.State;
+        return TaskMachine.GetDestination(state, trigger);
     }
 
     internal static ReviewExecutionStatus Advance(ReviewExecutionStatus state, LifecycleTrigger trigger)
     {
-        var machine = new ReviewMachine(state);
-        machine.Fire(trigger);
-        return machine.State;
+        return ReviewMachine.GetDestination(state, trigger);
     }
 
     internal static TaskWorkflowAttemptState Finish(TaskWorkflowAttemptState current, TaskWorkflowAttemptState outcome)
@@ -50,36 +46,13 @@ internal static class Lifecycle
 
     internal static void Analyze(ManagedIssue previous, ManagedIssue updated)
     {
-        if (previous.AnalysisState == updated.AnalysisState)
+        var from = previous.AnalysisState;
+        var to = updated.AnalysisState;
+        if (from == to)
         {
             return;
         }
 
-        var machine = new AnalysisMachine(previous.AnalysisState);
-        switch (updated.AnalysisState)
-        {
-            case ManagedIssueAnalysisState.Stale:
-                machine.Stale();
-                break;
-
-            case ManagedIssueAnalysisState.Failed:
-                machine.Failed();
-                break;
-
-            case ManagedIssueAnalysisState.Missing:
-                machine.Missing(previous.Current is null);
-                break;
-
-            case ManagedIssueAnalysisState.Ready:
-                machine.Ready(previous.Current != updated.Current);
-                break;
-
-            case ManagedIssueAnalysisState.NeedsInput:
-                machine.NeedsInput(previous.Current != updated.Current);
-                break;
-
-            default:
-                throw new InvalidOperationException($"Unknown analysis state {updated.AnalysisState}.");
-        }
+        new AnalysisMachine(from) { Previous = previous, Updated = updated, }.Fire(to);
     }
 }
