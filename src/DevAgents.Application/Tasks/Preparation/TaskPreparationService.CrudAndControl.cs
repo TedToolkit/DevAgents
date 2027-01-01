@@ -227,7 +227,6 @@ public sealed partial class TaskPreparationService
                     throw new InvalidOperationException("The selected Workspace changed.");
                 }
 
-                _ = Lifecycle.Control(status, TaskControlAction.Start);
                 var order = task.QueueOrder ?? (data.Tasks.Max(item => item.QueueOrder) ?? 0) + 1;
                 started = StartTask(task, project, owner) with { QueueOrder = order, };
                 var updated = data.Tasks.Select(item => item.Id == id ? started : item).ToArray();

@@ -31,8 +31,10 @@ internal sealed class LifecycleTests
         await Assert.That(TaskTransitions.Edges.Count(edge => edge.Core)).IsEqualTo(15);
         await Assert.That(ReviewTransitions.Edges.Count).IsEqualTo(21);
         await Assert.That(ReviewTransitions.Edges.Count(edge => edge.Core)).IsEqualTo(10);
-        await CheckGraphAsync(TaskTransitions.Edges, TaskTransitions.Allows, Lifecycle.Advance).ConfigureAwait(false);
-        await CheckGraphAsync(ReviewTransitions.Edges, ReviewTransitions.Allows, Lifecycle.Advance).ConfigureAwait(false);
+        await CheckGraphAsync(TaskTransitions.Edges, TaskTransitions.Allows, TaskMachine.GetDestination)
+            .ConfigureAwait(false);
+        await CheckGraphAsync(ReviewTransitions.Edges, ReviewTransitions.Allows, ReviewMachine.GetDestination)
+            .ConfigureAwait(false);
     }
 
     [Test]

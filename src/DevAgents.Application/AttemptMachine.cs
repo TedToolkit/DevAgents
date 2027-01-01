@@ -14,9 +14,5 @@ using static DevAgents.Application.Contracts.Dtos.TaskWorkflowAttemptState;
 namespace DevAgents.Application;
 
 [TransitionGraph<TaskWorkflowAttemptState>]
-[TransitionTo(Passed, Running)]
-[TransitionTo(Failed, Running)]
-[TransitionTo(Interrupted, Running)]
-[TransitionTo(NeedsInput, Running)]
-[TransitionTo(ChangesRequested, Running)]
+[TransitionFrom(Running, Passed, Failed, Interrupted, NeedsInput, ChangesRequested)]
 internal static partial class AttemptMachine;

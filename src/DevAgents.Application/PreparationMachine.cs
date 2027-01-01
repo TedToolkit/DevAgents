@@ -15,9 +15,6 @@ namespace DevAgents.Application;
 
 [TransitionGraph<PreparationStatus>]
 [TransitionTo(Preparing, NeedsInput, Failed, Interrupted)]
-[TransitionTo(Prepared, Preparing, NeedsInput)]
-[TransitionTo(NeedsInput, Preparing)]
-[TransitionTo(NoAction, Preparing)]
-[TransitionTo(Failed, Preparing)]
-[TransitionTo(Interrupted, Preparing)]
+[TransitionTo(Prepared, NeedsInput)]
+[TransitionFrom(Preparing, Prepared, NeedsInput, NoAction, Failed, Interrupted)]
 internal static partial class PreparationMachine;

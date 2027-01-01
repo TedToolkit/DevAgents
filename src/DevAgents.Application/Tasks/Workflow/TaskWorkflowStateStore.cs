@@ -328,7 +328,7 @@ internal sealed class TaskWorkflowStateStore(
         }
 
         var trigger = exception is TaskSourceChangedException ? LifecycleTrigger.RequestInput : LifecycleTrigger.Fail;
-        var state = Lifecycle.Advance(TaskDisplayStatus.Queued, trigger) == TaskDisplayStatus.NeedsInput
+        var state = TaskMachine.GetDestination(TaskDisplayStatus.Queued, trigger) == TaskDisplayStatus.NeedsInput
             ? TaskWorkflowAttemptState.NeedsInput
             : TaskWorkflowAttemptState.Failed;
         var failure = new TaskWorkflowAttempt(1, state, TaskWorkflowActor.Harness,
