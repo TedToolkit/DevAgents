@@ -62,12 +62,19 @@ internal sealed class LifecycleTests
     }
 
     [Test]
+    public async Task DeliveryPhaseNamesMatchPersistedIdentifiersAsync()
+    {
+        var persisted = typeof(TaskDeliveryPhases).GetFields().Select(field => (string)field.GetRawConstantValue()!);
+        await Assert.That(Enum.GetNames<DeliveryPhase>().Order()).IsEquivalentTo(persisted.Order());
+    }
+
+    [Test]
     public async Task DeliveryPreservesLegacyRecordsAndRejectsUnknownPhaseChangesAsync()
     {
         DeliveryLifecycle.Check(null, TaskDeliveryPhases.DRAFT_CREATED);
         DeliveryLifecycle.Check("", TaskDeliveryPhases.LOCAL_BRANCH);
         DeliveryLifecycle.Check("FuturePhase", "FuturePhase");
-        foreach (var phase in new string?[] { null, "", "1", "approved", " Approved", "FuturePhase", })
+        foreach (var phase in new string?[] { null, "", "1", "approved", " Approved", "Approved,Approved", "FuturePhase", })
         {
             await Assert.That(() => DeliveryLifecycle.Check(TaskDeliveryPhases.AWAITING_APPROVAL, phase))
                 .Throws<InvalidOperationException>();

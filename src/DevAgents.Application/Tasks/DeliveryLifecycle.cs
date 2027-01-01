@@ -5,8 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using static DevAgents.Application.Contracts.Dtos.TaskDeliveryPhases;
-
 namespace DevAgents.Application.Tasks;
 
 internal static class DeliveryLifecycle
@@ -45,28 +43,14 @@ internal static class DeliveryLifecycle
 
     private static DeliveryPhase Parse(string? phase)
     {
-        // Only accept the exact persisted identifiers. Enum parsing also accepts numeric values.
-        return phase switch
+        if (phase is null)
         {
-            AWAITING_APPROVAL => DeliveryPhase.AwaitingApproval,
-            APPROVED => DeliveryPhase.Approved,
-            IN_PROGRESS => DeliveryPhase.InProgress,
-            LOCAL_BRANCH => DeliveryPhase.LocalBranch,
-            DRAFT_CREATED => DeliveryPhase.DraftCreated,
-            QUEUED_FOR_INTEGRATION => DeliveryPhase.QueuedForIntegration,
-            INTEGRATING => DeliveryPhase.Integrating,
-            WAITING_FOR_CHECKS => DeliveryPhase.WaitingForChecks,
-            READY_FOR_REVIEW => DeliveryPhase.ReadyForReview,
-            MERGED => DeliveryPhase.Merged,
-            DELIVERED_DIRECT => DeliveryPhase.DeliveredDirect,
-            DELIVERED_LOCAL => DeliveryPhase.DeliveredLocal,
-            COMPLETED_INVESTIGATION => DeliveryPhase.CompletedInvestigation,
-            CONFLICT_REWORK => DeliveryPhase.ConflictRework,
-            FUNCTIONAL_CONFLICT_ESCALATED => DeliveryPhase.FunctionalConflictEscalated,
-            CLOSED_UNMERGED => DeliveryPhase.ClosedUnmerged,
-            MERGE_BLOCKED => DeliveryPhase.MergeBlocked,
-            null => throw new InvalidOperationException("Cannot discard an active delivery phase."),
-            _ => throw new InvalidOperationException($"Unknown delivery phase {phase}."),
-        };
+            throw new InvalidOperationException("Cannot discard an active delivery phase.");
+        }
+
+        // Persisted names are exact. TryParse alone also accepts numbers, whitespace and comma-separated names.
+        return Enum.TryParse<DeliveryPhase>(phase, out var value) && Enum.GetName(value) == phase
+            ? value
+            : throw new InvalidOperationException($"Unknown delivery phase {phase}.");
     }
 }
