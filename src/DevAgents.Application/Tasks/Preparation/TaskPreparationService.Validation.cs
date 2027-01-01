@@ -267,10 +267,7 @@ public sealed partial class TaskPreparationService
         PreparedTask task, TaskProjectData data, CancellationToken cancellationToken,
         Func<TaskWorkspaceContext, CancellationToken, Task>? commit = null)
     {
-        var bindings = data.Preparations.Where(item => item.TaskIds.Contains(task.Id))
-            .Select(item => item.ConnectionId).Distinct().ToArray();
-        var dispatch = managedIssues is null ? null : new TaskDispatchSources(data.IssueSnapshots,
-            task.Delivery?.AssignedSourceIssueIds, bindings is [var binding,] ? binding : null, registration);
+        var dispatch = managedIssues is null ? null : TaskDispatchSources.Create(task, data, registration);
         var context = await workspace.CaptureTaskContextAsync(data.Project, task.Current.Sources.Select(item => item.Source)
             .ToArray(), cancellationToken, dispatchTarget: task.Current.TargetBranch, dispatchSources: dispatch).ConfigureAwait(false);
         if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location

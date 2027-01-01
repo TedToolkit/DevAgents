@@ -546,17 +546,16 @@ public sealed partial class TaskPreparationService
             }
 
             TaskWorkspaceContext context;
-            TaskBranchContext target;
             IReadOnlyDictionary<long, NativeIssueDiscussion>? discussions = null;
             if (snapshot is not null && task.Current.Sources.Count > 0)
             {
-                (context, target, discussions) = snapshot.ResolveTask(
-                    task.Current.Sources.Select(item => item.Source).ToArray(),
-                    task.Current.TargetBranch);
+                var resolved = snapshot.ResolveTask(task, managedIssues is null ? null : data);
+                context = resolved.Context;
+                discussions = resolved.Discussions;
             }
             else
             {
-                (context, target) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+                (context, _) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
             }
 
             if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
@@ -565,13 +564,13 @@ public sealed partial class TaskPreparationService
             }
 
             // A moving branch head is resolved at dispatch. The Prepare receipt remains immutable.
-            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken, cachedIssues)
-                .ConfigureAwait(false);
+            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken,
+                cachedIssues, context.DispatchSources).ConfigureAwait(false);
             if (managedIssues is not null && definitions is not null)
             {
                 if (cachedIssues is not null && discussions is not null)
                 {
-                    ManagedIssueService.ValidateCurrent(context, definitions, cachedIssues, discussions);
+                    ManagedIssueService.ValidateCurrent(context, definitions, cachedIssues, discussions, dispatch: true);
                 }
                 else
                 {

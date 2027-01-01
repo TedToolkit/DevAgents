@@ -15,6 +15,37 @@ namespace DevAgents.Application.Tasks;
 internal sealed record TaskDispatchSources(IReadOnlyList<ObservedIssue> Snapshots, IReadOnlyList<long>? AssignedNumbers,
     Guid? PreparedConnectionId, ProjectRegistration Registration)
 {
+    public static TaskDispatchSources Create(PreparedTask task, TaskProjectData data, ProjectRegistration registration)
+    {
+        // Split tasks can share a source. Only trust receipts from this preparation and the same frozen revision.
+        var preparations = data.Preparations.Where(item => item.TaskIds.Contains(task.Id)).ToArray();
+        if (preparations is not [var preparation,] || preparation.ConnectionId != registration.ConnectionId)
+        {
+            return new(data.IssueSnapshots, null, null, registration);
+        }
+
+        var assigned = new HashSet<long>();
+        foreach (var sibling in data.Tasks.Where(item => preparation.TaskIds.Contains(item.Id)))
+        {
+            if (sibling.Delivery?.AssignedSourceIssueIds is not { Count: > 0, } receipts)
+            {
+                continue;
+            }
+
+            foreach (var source in data.IssueSnapshots.Where(item => receipts.Contains(item.Issue.Number)))
+            {
+                if (preparation.Sources.Contains(source.Reference)
+                    && sibling.Current.Sources.Any(item => item.Source == source.Reference)
+                    && task.Current.Sources.Any(item => item.Source == source.Reference))
+                {
+                    assigned.Add(source.Issue.Number);
+                }
+            }
+        }
+
+        return new(data.IssueSnapshots, assigned.ToArray(), preparation.ConnectionId, registration);
+    }
+
     public ObservedIssue? Match(TaskIssueSelection selection, ObservedIssue current)
     {
         var previous = Snapshots.SingleOrDefault(item => item.Reference == selection);
@@ -35,8 +66,15 @@ internal sealed record TaskDispatchSources(IReadOnlyList<ObservedIssue> Snapshot
         }
 
         // Check the complete snapshot, including author, relationships and fields outside the revision hash.
-        var metadata = IssueDefinitionJsonContext.Default.NativeIssue;
-        return JsonSerializer.SerializeToUtf8Bytes(normalized, metadata).AsSpan()
-            .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(previous.Issue, metadata)) ? previous : null;
+        return Canonical(normalized).AsSpan().SequenceEqual(Canonical(previous.Issue)) ? previous : null;
+    }
+
+    private static byte[] Canonical(NativeIssue issue)
+    {
+        return JsonSerializer.SerializeToUtf8Bytes(issue with
+        {
+            Labels = issue.Labels.OrderBy(item => item.Id).ToArray(),
+            Assignees = issue.Assignees.OrderBy(item => item.Id).ToArray(),
+        }, IssueDefinitionJsonContext.Default.NativeIssue);
     }
 }

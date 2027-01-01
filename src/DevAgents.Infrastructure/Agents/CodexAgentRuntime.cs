@@ -473,46 +473,44 @@ public sealed class CodexAgentRuntime(
         CodexThread? resumedThread = null;
         if (!string.IsNullOrWhiteSpace(activeThreadId))
         {
-            try
+            var options = new ThreadResumeOptions()
             {
-                var options = new ThreadResumeOptions()
-                {
-                    ThreadId = activeThreadId,
-                    Model = threadModel,
-                    ModelProvider = PROVIDER,
-                    Cwd = request.WorkingDirectory,
-                    ApprovalPolicy = CodexApprovalPolicy.Never,
-                    Sandbox = sandbox,
-                    DeveloperInstructions = developerInstructions,
-                };
-                for (var attempt = 0; ; attempt++)
-                {
-                    try
-                    {
-                        resumedThread = await codex.ResumeThreadAsync(options, cancellationToken).ConfigureAwait(false);
-                        break;
-                    }
-                    catch (Exception exception) when (writable && !request.IsInteractive
-                        && IsBusyThreadError(exception, activeThreadId))
-                    {
-                        // Resume only. Starting a different writer could race a still-running turn in the same worktree.
-                        cancellationToken.ThrowIfCancellationRequested();
-                        if (attempt >= 3)
-                        {
-                            return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
-                                null, null, AgentRunStatus.Failed, true, null, [], exception.Message);
-                        }
+                ThreadId = activeThreadId,
+                Model = threadModel,
+                ModelProvider = PROVIDER,
+                Cwd = request.WorkingDirectory,
+                ApprovalPolicy = CodexApprovalPolicy.Never,
+                Sandbox = sandbox,
+                DeveloperInstructions = developerInstructions,
+            };
 
-                        await Task.Delay(TimeSpan.FromMilliseconds(250 << attempt), time, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-                && (exception is CodexAppServerRequestFailedException
-                    || (writable && !request.IsInteractive && IsArchivedThreadError(exception, activeThreadId))))
+            for (var attempt = 0; ; attempt++)
             {
-                // A preceding Task stage may have archived its thread. Keep the worktree and start a fresh turn.
-                resumedThread = null;
+                try
+                {
+                    resumedThread = await codex.ResumeThreadAsync(options, cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception exception) when (writable && !request.IsInteractive
+                    && IsBusyThreadError(exception, activeThreadId))
+                {
+                    // Resume only. Starting a different writer could race a still-running turn in the same worktree.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (attempt >= 3)
+                    {
+                        return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                            null, null, AgentRunStatus.Failed, true, null, [], exception.Message);
+                    }
+
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 << attempt), time, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                    && (exception is CodexAppServerRequestFailedException
+                        || (writable && !request.IsInteractive && IsArchivedThreadError(exception, activeThreadId))))
+                {
+                    // A preceding Task stage may have archived its thread. Keep the worktree and start a fresh turn.
+                    break;
+                }
             }
         }
 

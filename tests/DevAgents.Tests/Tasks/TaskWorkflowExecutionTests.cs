@@ -1051,12 +1051,13 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    [Arguments(false, false, false)]
-    [Arguments(true, false, false)]
-    [Arguments(false, true, false)]
-    [Arguments(false, false, true)]
+    [Arguments(false, false, false, false)]
+    [Arguments(true, false, false, false)]
+    [Arguments(false, true, false, false)]
+    [Arguments(false, false, true, false)]
+    [Arguments(false, false, false, true)]
     public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(
-        bool ownerRework, bool missingScript, bool retryRefactor)
+        bool ownerRework, bool missingScript, bool retryRefactor, bool unexpectedCommit)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -1069,7 +1070,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 new WorkspaceScopeOverrides(RequireDeliveryApproval: true), CancellationToken.None).ConfigureAwait(false);
         }
 
-        var reviewRework = !ownerRework && !retryRefactor && !missingScript;
+        var reviewRework = !ownerRework && !retryRefactor && !missingScript && !unexpectedCommit;
         var reviewCalls = 0;
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
@@ -1116,6 +1117,12 @@ internal sealed partial class TaskWorkflowExecutionTests
                 await Assert.That(request.Prompt).Contains("error RCS1016");
                 var file = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
                 await File.AppendAllTextAsync(file, "// fixed build\n", ct).ConfigureAwait(false);
+                if (unexpectedCommit)
+                {
+                    await RunGitAsync(request.WorkingDirectory, ["commit", "--allow-empty", "-m", "Unexpected commit",])
+                        .ConfigureAwait(false);
+                }
+
                 return CompletedResult("Fixed the build.") with { SessionId = request.ResumeSessionId, };
             }
 
@@ -1218,7 +1225,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             fixture.SetupTreePaths = ["README.md", "build/verify.ps1",];
         }
 
-        var scripted = new FakeTaskVerificationRunner(retryRefactor);
+        var scripted = new FakeTaskVerificationRunner(retryRefactor || unexpectedCommit);
         ITaskVerificationRunner verifier = missingScript ? new DeterministicTaskVerificationRunner() : scripted;
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
@@ -1333,6 +1340,14 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(redStage.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
         await Assert.That(redStage.Attempts[1].Actor).IsEqualTo(TaskWorkflowActor.Human);
         await Assert.That(redStage.Attempts[2].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        if (unexpectedCommit)
+        {
+            await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+            await Assert.That(greenStage.Attempts[^1].Summary).Contains("HEAD changed during build repair");
+            await Assert.That(scripted.RepairScopes.Count).IsEqualTo(1);
+            return;
+        }
+
         await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         var verificationStages = slice.Stages.Where(stage => stage.Kind == TaskWorkflowStageKind.Verification).ToArray();
         await Assert.That(verificationStages.Length).IsEqualTo(2);

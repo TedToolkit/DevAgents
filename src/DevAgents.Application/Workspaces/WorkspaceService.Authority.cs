@@ -336,11 +336,10 @@ public sealed partial class WorkspaceService
             }
 
             var discussions = new Dictionary<long, NativeIssueDiscussion>();
-            var freshBySelection = fresh.ToDictionary(item => item.Reference);
-            foreach (var selection in sourceSelections.Distinct())
+            var freshById = fresh.ToDictionary(item => item.Issue.Id);
+            foreach (var id in sourceSelections.Select(item => item.IssueId).Distinct())
             {
-                if (!freshBySelection.TryGetValue(selection, out var observed)
-                    || discussions.ContainsKey(observed.Issue.Id))
+                if (!freshById.TryGetValue(id, out var observed))
                 {
                     continue;
                 }
@@ -358,17 +357,18 @@ public sealed partial class WorkspaceService
             var registration = snapshot.Registration;
             var slot = snapshot.Slot;
             var directory = authority.Directory;
-            return new TaskProjectReadSnapshot(workspaceId, registration.ProjectStateId, directory, (selection, targetBranch) =>
+            return new TaskProjectReadSnapshot(discussions, (task, data) =>
             {
-                ArgumentNullException.ThrowIfNull(selection);
-                if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
+                var selection = task.Current.Sources.Select(item => item.Source).ToArray();
+                if (selection.Length == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Length)
                 {
                     throw new InvalidOperationException("Select one or more distinct eligible Issues.");
                 }
 
-                SelectedSources(cachedIssues, selection);
-                var sources = SelectSources(fresh, selection);
-                if (!branches.TryGetValue(targetBranch, out var branch))
+                var dispatch = data is null ? null : TaskDispatchSources.Create(task, data, registration);
+                SelectedSources(cachedIssues, selection, dispatch);
+                var sources = SelectSources(fresh, selection, dispatch);
+                if (!branches.TryGetValue(task.Current.TargetBranch, out var branch))
                 {
                     throw new InvalidOperationException("The target branch cannot be verified.");
                 }
@@ -378,9 +378,8 @@ public sealed partial class WorkspaceService
                     throw new InvalidOperationException(diagnostic);
                 }
 
-                var context = new TaskWorkspaceContext(workspaceId, root, registration, slot,
-                    fingerprint, credentialId, directory, sources, branch, defaultBranch);
-                return (context, branch, discussions);
+                return new TaskWorkspaceContext(workspaceId, root, registration, slot,
+                    fingerprint, credentialId, directory, sources, branch, defaultBranch, dispatch);
             });
         }, cancellationToken);
     }

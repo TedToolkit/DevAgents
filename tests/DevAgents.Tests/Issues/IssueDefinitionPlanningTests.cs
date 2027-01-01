@@ -616,8 +616,22 @@ internal sealed class IssueDefinitionPlanningTests
         var observation = fixture.Service.State.Projects.Single();
         var source = observation.Issues.Issues.Single();
         var account = observation.Registration.ConnectionAccountId!.Value;
-        var evidence = new TaskDispatchSources([source,], [source.Issue.Number,], observation.Registration.ConnectionId,
-            observation.Registration);
+        var agent = CreateRuntime();
+        using var runtime = agent.CreateService();
+        var (_, tasks) = Services(fixture, agent, runtime);
+        await tasks.PrepareAsync(project, [source.Reference,], true, CancellationToken.None).ConfigureAwait(false);
+        var view = await tasks.ReadLocalAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var task = view.Tasks.Single().Task;
+        var sibling = task with
+        {
+            Id = task.Id + 1,
+            Delivery = new("feature", fixture.Checkout, TaskDeliveryMode.PullRequest,
+                AssignedSourceIssueIds: [source.Issue.Number,]),
+        };
+        var preparation = view.Preparations.Single();
+        var data = new TaskProjectData(TaskProjectData.CURRENT_SCHEMA_VERSION, Guid.NewGuid(), project, 1, [task, sibling,],
+            [preparation with { TaskIds = [task.Id, sibling.Id,], },], view.Inventories, view.IssueSnapshots);
+        var evidence = TaskDispatchSources.Create(task, data, observation.Registration);
         var assigned = source.Issue with { Assignees = [new(account, "owner"),], UpdatedAt = source.Issue.UpdatedAt.AddHours(1), };
         fixture.Issues = [assigned,];
         await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
@@ -625,7 +639,11 @@ internal sealed class IssueDefinitionPlanningTests
         var context = await fixture.Service.CaptureTaskContextAsync(project, [source.Reference,], CancellationToken.None,
             dispatchTarget: observation.Registration.LastKnownDefaultBranch, dispatchSources: evidence).ConfigureAwait(false);
         await Assert.That(context.Sources.Single().Reference).IsEqualTo(source.Reference);
-        await Assert.That((evidence with { AssignedNumbers = [], }).Match(source.Reference, current)).IsNull();
+        var unrelated = TaskDispatchSources.Create(task, data with { Preparations = [preparation,], }, observation.Registration);
+        await Assert.That(unrelated.Match(source.Reference, current)).IsNull();
+        var original = source with { Issue = source.Issue with { Labels = [new(2, "work", "red"), new(1, "bug", "blue"),], }, };
+        var reordered = current with { Issue = assigned with { Labels = original.Issue.Labels.Reverse().ToArray(), }, };
+        await Assert.That((evidence with { Snapshots = [original,], }).Match(source.Reference, reordered)).IsNotNull();
         await Assert.That((evidence with { PreparedConnectionId = Guid.NewGuid(), }).Match(source.Reference, current)).IsNull();
         var other = observation.Registration with { ConnectionAccountId = account + 1, };
         await Assert.That((evidence with { Registration = other, }).Match(source.Reference, current)).IsNull();
@@ -688,6 +706,14 @@ internal sealed class IssueDefinitionPlanningTests
         }
 
         await fixture.Service.RefreshAsync(project, CancellationToken.None).ConfigureAwait(false);
+        var preview = await tasks.ReadAsync(project, CancellationToken.None).ConfigureAwait(false);
+        if (change == "timestamp")
+        {
+            await Assert.That(preview.Tasks.Single().Blocker).IsNull();
+        }
+
+        await Assert.That(preview.Tasks.Single().Status).IsEqualTo(change == "timestamp"
+            ? PreparedTaskStatus.Ready : PreparedTaskStatus.Blocked);
         using var executor = new TaskWorkflowExecutionCoordinator(fixture.Service,
             new FileTaskRepository(Path.Combine(fixture.Root, "task-state")), agent.CreateWorkflow(runtime),
             new GitTaskWorktreeManager(), new DeterministicTaskVerificationRunner(), TimeProvider.System);
