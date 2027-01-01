@@ -406,7 +406,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
         using var command = Claim(location.ProjectStateId, pullRequest.Number);
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
         var round = RequireRound(state, request.RoundNumber);
-        if (state.LatestRound != round || !ReviewTransitions.CanTriage(round.Stage))
+        if (state.LatestRound != round || !ReviewTransitions.TryGetPublicationStatus(round.Stage, out var publishing))
         {
             throw new InvalidOperationException($"Review round r{request.RoundNumber} is not available for publication.");
         }
@@ -482,7 +482,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
 
         round = round with
         {
-            Stage = Advance(round.Stage, LifecycleTrigger.Publish),
+            Stage = ToRoundStage(publishing),
             UpdatedAt = _time.GetUtcNow(),
         };
         state = ReplaceRound(state, round);
@@ -492,7 +492,7 @@ public sealed partial class ReviewWorkflowService : IReviewWorkflowService
             location.ProjectStateId,
             project,
             pullRequest.Number,
-            ReviewExecutionStatus.Publishing,
+            publishing,
             round.RoundNumber,
             "Publishing review to remote...",
             !string.IsNullOrWhiteSpace(round.WorktreePath));

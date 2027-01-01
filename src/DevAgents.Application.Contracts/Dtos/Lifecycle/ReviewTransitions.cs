@@ -43,7 +43,20 @@ public static class ReviewTransitions
 
     public static bool CanTriage(ReviewRoundStage stage)
     {
-        return stage == ReviewRoundStage.Synced || Allows(Status(stage), LifecycleTrigger.Publish);
+        return TryGetPublicationStatus(stage, out _);
+    }
+
+    internal static bool TryGetPublicationStatus(ReviewRoundStage stage, out ReviewExecutionStatus destination)
+    {
+        var status = Status(stage);
+
+        // A manually synchronized snapshot can be triaged without an AI run.
+        if (stage == ReviewRoundStage.Synced)
+        {
+            status = ReviewMachine.GetDestination(status, LifecycleTrigger.FinishReview);
+        }
+
+        return ReviewMachine.TryGetDestination(status, LifecycleTrigger.Publish, out destination);
     }
 
     public static LifecycleTrigger? StartTrigger(ReviewExecutionStatus status)
