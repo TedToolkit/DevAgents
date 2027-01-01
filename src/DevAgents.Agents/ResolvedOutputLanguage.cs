@@ -1,0 +1,10 @@
+// -----------------------------------------------------------------------
+// <copyright file="ResolvedOutputLanguage.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+namespace DevAgents.Agents;
+
+public sealed record ResolvedOutputLanguage(string CultureTag, string InstructionName);

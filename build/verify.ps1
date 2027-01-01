@@ -5,7 +5,9 @@ param(
     [string] $Mode = 'Full',
     [AllowEmptyString()]
     [string] $Filter,
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+    [ValidateRange(1, 128)]
+    [int] $MaximumParallelTests = ([Math]::Clamp([Environment]::ProcessorCount, 4, 8))
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,6 +27,9 @@ else {
     $Filter = $null
 }
 
+# Keep the Task's output directory out of nested verification scripts and test processes.
+$deliveryDirectory = $env:DEVAGENTS_DELIVERY_ARTIFACTS_DIR
+Remove-Item Env:DEVAGENTS_DELIVERY_ARTIFACTS_DIR -ErrorAction SilentlyContinue
 $repository = [IO.Directory]::GetParent($PSScriptRoot).FullName
 if ($PSBoundParameters.ContainsKey('OutputDirectory')) {
     if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
@@ -97,10 +102,11 @@ function Read-TestEvidence {
     return $evidence
 }
 
-$testProject = 'tests/TedToolkit.DevAgents.Tests/TedToolkit.DevAgents.Tests.csproj'
-$buildTarget = if ($Mode -eq 'Full') { 'TedToolkit.DevAgents.slnx' } else { $testProject }
+$testProject = 'tests/DevAgents.Tests/DevAgents.Tests.csproj'
+$buildTarget = if ($Mode -eq 'Full') { 'DevAgents.slnx' } else { $testProject }
 $testCommand = @('dotnet', 'run', '--project', $testProject, '-c', 'Release', '--no-build', '--',
     '--minimum-expected-tests', '1', '--zero-tests-policy', 'strict',
+    '--maximum-parallel-tests', $MaximumParallelTests.ToString([Globalization.CultureInfo]::InvariantCulture),
     '--report-trx', '--report-trx-filename', 'tests.trx', '--results-directory', $runDirectory)
 if ($Mode -eq 'Targeted') {
     $testCommand += @('--treenode-filter', $Filter)
@@ -187,6 +193,16 @@ catch {
     [Console]::Error.WriteLine("Failed to publish verification.json: $($_.Exception.Message)")
     if ($result -eq 0) {
         $result = 1
+    }
+}
+
+if ($result -eq 0 -and $Mode -eq 'Full' -and $deliveryDirectory) {
+    try {
+        & "$PSScriptRoot/publish-preview.ps1" -Destination $deliveryDirectory -Scratch $runDirectory
+    }
+    catch {
+        # A missing trial must not turn a passing Release verification into a failure.
+        Write-Warning "Debug preview unavailable: $($_.Exception.Message)"
     }
 }
 

@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.TaskDeliveryAttachmentsHeader"
+             x:DataType="vm:TaskDeliveryViewModel">
+    <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <WrapPanel ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <icons:MaterialIcon Kind="PackageVariantClosed" Width="16" Height="16"
+                                        Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                    <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryAttachments}" Classes="section"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <Border Classes="metaBadge" Padding="7,2" ToolTip.Tip="{Binding ArtifactLifecycleText}">
+                    <TextBlock Text="{Binding ArtifactBadgeText}" FontSize="11.5" FontWeight="SemiBold" />
+                </Border>
+                <TextBlock Text="{Binding ArtifactLifecycleText}" Classes="muted" FontSize="12" VerticalAlignment="Center"
+                           IsVisible="{Binding IsArtifactsCleaned}" />
+                <icons:MaterialIcon Kind="PinOutline" Width="14" Height="14" IsVisible="{Binding IsPinned}"
+                                    ToolTip.Tip="{Binding ArtifactLifecycleText}" Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+            </WrapPanel>
+            <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                <Button Classes="breadcrumb" Padding="8,4"
+                        Command="{Binding OpenArtifactsFolderCommand}"
+                        IsVisible="{Binding CanOpenArtifactsFolder}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" />
+                        <TextBlock Text="{DynamicResource Loc.Tasks.DeliveryOpenFolder}" FontSize="12" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="MoreAttachments" Classes="breadcrumb" Padding="6,4"
+                        IsVisible="{Binding !IsArtifactsCleaned}" IsEnabled="{Binding !IsActionBusy}"
+                        ToolTip.Tip="{DynamicResource Loc.Issues.FilterMore}" AutomationProperties.Name="{DynamicResource Loc.Issues.FilterMore}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                    <icons:MaterialIcon Kind="DotsHorizontal" Width="17" Height="17" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="{DynamicResource Loc.Tasks.DeliveryMarkReviewed}" Command="{Binding MarkReviewedCommand}"
+                                      IsVisible="{Binding CanMarkReviewed}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{Binding PinButtonText}" Command="{Binding TogglePinCommand}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="PinOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator IsVisible="{Binding CanCleanArtifacts}" />
+                            <MenuItem Header="{DynamicResource Loc.Tasks.DeliveryCleanNow}" Command="{Binding CleanArtifactsCommand}"
+                                      Classes="danger" IsVisible="{Binding CanCleanArtifacts}">
+                                <MenuItem.Icon><icons:MaterialIcon Kind="DeleteSweepOutline" Width="16" Height="16" /></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </WrapPanel>
+        </Grid>
+        <TextBlock Text="{Binding StagingWarning}" Foreground="{DynamicResource StatusWarningBrush}"
+                   FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasStagingWarning}" />
+    </StackPanel>
+</UserControl>

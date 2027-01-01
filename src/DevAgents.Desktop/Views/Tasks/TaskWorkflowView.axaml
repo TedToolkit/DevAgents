@@ -1,0 +1,406 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             x:Class="DevAgents.Desktop.Views.TaskWorkflowView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.workflowGroup.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+        </Style>
+        <Style Selector="Button.workflowCard">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="9" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.workflowCard:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="Button.workflowCard.selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.15*,*" ColumnSpacing="12" RowSpacing="10" Margin="0,12,8,4">
+        <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                <icons:MaterialIcon Kind="SourceMerge" Width="19" Height="19" Foreground="{DynamicResource IconCategoryAiBrush}" />
+                <TextBlock Text="{DynamicResource Loc.Tasks.ExecutionWorkflow}" Classes="section" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1" x:Name="WorkflowGuideButton" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
+                    ToolTip.Tip="{DynamicResource Loc.Tasks.WorkflowGuide}"
+                    AutomationProperties.Name="{DynamicResource Loc.Tasks.WorkflowGuide}">
+                <icons:MaterialIcon Kind="HelpCircleOutline" Width="16" Height="16" />
+                <Button.Flyout>
+                    <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft" IsCompact="True">
+                        <views:TaskWorkflowDiagramView CurrentProfile="{Binding ActiveWorkflowProfile}" />
+                    </controls:WorkspaceFlyout>
+                </Button.Flyout>
+            </Button>
+            <TextBlock Grid.Column="2" Text="{Binding LiveWorkflowProgressText}" Classes="muted"
+                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
+                IsVisible="{Binding LiveWorkflowProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                ToolTip.Tip="{Binding LiveWorkflowProgressText}" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{DynamicResource Loc.Tasks.NoExecutionEvidence}" Classes="muted" TextWrapping="Wrap"
+                    IsVisible="{Binding !HasWorkflowGroups}" />
+                <Expander Header="{DynamicResource Loc.Tasks.WorkflowHistory}" IsVisible="{Binding HasWorkflowHistory}">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="{Binding ViewedWorkflow.Revision, StringFormat='r{0}'}" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding WorkflowHistory}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskWorkflowRevision">
+                                    <Button Classes="breadcrumb" Content="{Binding Revision, StringFormat='r{0}'}"
+                                        Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ViewWorkflowRevisionCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+                <ItemsControl ItemsSource="{Binding WorkflowGroups}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TaskWorkflowGroup">
+                            <Border Classes="panel workflowGroup" Classes.selected="{Binding IsSelected}" Padding="8" Margin="0,0,0,8">
+                                <StackPanel Spacing="7">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                        <Button Classes="breadcrumb workflowGroupHeader" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowGroupCommand}"
+                                            CommandParameter="{Binding .}">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="1" Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Center"
+                                                    IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                    ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}" />
+                                            </Grid>
+                                        </Button>
+                                        <ToggleButton Grid.Column="1" Classes="workflowDisclosure" Padding="4" VerticalAlignment="Center" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                            AutomationProperties.Name="{DynamicResource Loc.Tasks.ToggleWorkflowGroup}"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.ToggleWorkflowGroup}">
+                                            <Panel>
+                                                <icons:MaterialIcon Kind="ChevronUp" Width="16" Height="16" IsVisible="{Binding IsExpanded}" />
+                                                <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" IsVisible="{Binding !IsExpanded}" />
+                                            </Panel>
+                                        </ToggleButton>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Stages}" IsVisible="{Binding IsExpanded}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
+                                                <Button Classes="workflowCard" Classes.selected="{Binding IsSelected}" Width="188"
+                                                    Padding="10,8" HorizontalContentAlignment="Stretch"
+                                                    AutomationProperties.Name="{Binding DisplayTitle}"
+                                                    Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
+                                                    CommandParameter="{Binding .}">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel MaxWidth="280" Spacing="4">
+                                                            <TextBlock Text="{Binding DisplayTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding SliceContext}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                                                                IsVisible="{Binding HasSliceContext}" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                <icons:MaterialIcon Kind="{Binding AgentRoleIcon}" Width="13" Height="13" Foreground="{Binding AgentRoleBrush}" />
+                                                                <TextBlock Text="{Binding AgentRoleLabel}" Classes="muted" FontSize="11.5" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding State}" Foreground="{Binding Brush}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding StatusTooltip}" Classes="muted" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding TokenBreakdownTooltip}" Classes="muted" IsVisible="{Binding HasTokenSummary}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <StackPanel Spacing="4" Width="168">
+                                                        <Grid ColumnDefinitions="17,*" ColumnSpacing="5">
+                                                            <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" FontWeight="SemiBold" />
+                                                        </Grid>
+                                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                                            <icons:MaterialIcon Kind="{Binding StatusIcon}" Foreground="{Binding Brush}" Width="13.5" Height="13.5" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding State}" Classes="muted" FontSize="11.5" VerticalAlignment="Center"
+                                                                IsVisible="{Binding IsNotStarted}" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                                IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                                <icons:MaterialIcon Kind="ClockOutline" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                                                                IsVisible="{Binding HasTokenSummary}">
+                                                                <icons:MaterialIcon Kind="Creation" Width="11" Height="11" Foreground="{DynamicResource IconCategoryAiBrush}" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding TokenSummaryText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Expander Header="{DynamicResource Loc.Tasks.DefinitionHistory}" IsVisible="{Binding HasDefinitionHistory}">
+                    <StackPanel Spacing="5" IsEnabled="{Binding !IsEditingTaskDefinition}">
+                        <TextBlock Text="{Binding ViewedTaskDefinition.Revision, StringFormat='r{0}'}" FontWeight="SemiBold" />
+                        <ItemsControl ItemsSource="{Binding SelectedTask.Task.Revisions}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskDefinition">
+                                    <Button Classes="breadcrumb" Content="{Binding Revision, StringFormat='r{0}'}" ToolTip.Tip="{Binding Title}"
+                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.EditingTaskDefinition}"
+                                        Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).ViewTaskDefinitionCommand}"
+                                        CommandParameter="{Binding .}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+        <Border x:Name="WorkflowConversation" Grid.Row="1" Grid.Column="1" Classes="panel" Padding="12">
+            <Border.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="SelectedWorkflowStage" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                    <Binding Path="SelectedWorkflowGroup" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                </MultiBinding>
+            </Border.IsVisible>
+        <ScrollViewer x:Name="WorkflowStageDetailScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+                <StackPanel IsVisible="{Binding SelectedWorkflowGroup, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="8">
+                    <TextBlock Text="{Binding SelectedWorkflowGroup.Title}" Classes="section" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SelectedWorkflowGroup.Description}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="5"
+                        IsVisible="{Binding SelectedWorkflowGroup.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.RecordedTime}" Classes="muted" />
+                        <TextBlock Text="{Binding SelectedWorkflowGroup.DurationText}" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding SelectedWorkflowGroup.Stages}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TaskWorkflowStageItem">
+                                <Button Classes="nav" Margin="0,2"
+                                    Command="{Binding $parent[views:TaskWorkflowView].((vm:WorkspaceBrowserViewModel)DataContext).SelectWorkflowStageCommand}"
+                                    CommandParameter="{Binding .}">
+                                    <Grid ColumnDefinitions="17,*,Auto,Auto" ColumnSpacing="6">
+                                        <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding KindBrush}" Width="16" Height="16" />
+                                        <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <icons:MaterialIcon Grid.Column="2" Kind="{Binding StatusIcon}" Foreground="{Binding Brush}" Width="15" Height="15"
+                                                            ToolTip.Tip="{Binding StatusTooltip}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Center"
+                                            IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding SelectedWorkflowStage, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Top" Spacing="10">
+                    <StackPanel Spacing="5">
+                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6">
+                            <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.Icon}" Foreground="{Binding SelectedWorkflowStage.KindBrush}" Width="18" Height="18" />
+                            <TextBlock Grid.Column="1" Text="{Binding SelectedWorkflowStage.DisplayTitle}" Classes="section" TextWrapping="Wrap" />
+                            <Border Grid.Column="2" Padding="7,3" CornerRadius="999" Background="{DynamicResource SurfaceMutedBrush}"
+                                    ToolTip.Tip="{Binding SelectedWorkflowStage.StatusTooltip}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.StatusIcon}" Foreground="{Binding SelectedWorkflowStage.Brush}" Width="14" Height="14" />
+                                    <TextBlock Text="{Binding SelectedWorkflowStage.State}" Foreground="{Binding SelectedWorkflowStage.Brush}" FontWeight="SemiBold" FontSize="11.5" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding SelectedWorkflowStage.SliceContext}" Classes="muted" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"
+                            IsVisible="{Binding SelectedWorkflowStage.HasSliceContext}" />
+                        <TextBlock Text="{Binding SelectedWorkflowStage.StageDescription}" Classes="muted" TextWrapping="Wrap" FontSize="12" />
+                        <WrapPanel ItemSpacing="6" LineSpacing="4">
+                            <Border Padding="6,2" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <icons:MaterialIcon Kind="{Binding SelectedWorkflowStage.AgentRoleIcon}" Width="12" Height="12" Foreground="{Binding SelectedWorkflowStage.AgentRoleBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SelectedWorkflowStage.AgentRoleLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="6,2" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}"
+                                    IsVisible="{Binding SelectedWorkflowStage.DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                    ToolTip.Tip="{DynamicResource Loc.Tasks.RecordedTime}">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <icons:MaterialIcon Kind="ClockOutline" Width="12" Height="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SelectedWorkflowStage.DurationText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="6,2" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}"
+                                    IsVisible="{Binding SelectedWorkflowStage.HasTokenSummary}"
+                                    ToolTip.Tip="{Binding SelectedWorkflowStage.TokenBreakdownTooltip}">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <icons:MaterialIcon Kind="Creation" Width="12" Height="12" Foreground="{DynamicResource IconCategoryAiBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SelectedWorkflowStage.TokenSummaryText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                    <Border Classes="panel" Padding="10" IsVisible="{Binding !SelectedWorkflowStage.HasAttempts}">
+                        <TextBlock Text="{DynamicResource Loc.Tasks.StageNotStartedHint}" Classes="muted" TextWrapping="Wrap" />
+                    </Border>
+                    <!-- Unified chronological Chat-style attempt timeline (oldest -> newest at bottom) -->
+                    <ItemsControl ItemsSource="{Binding SelectedWorkflowStage.AttemptHistory}"
+                                  IsVisible="{Binding SelectedWorkflowStage.HasAttempts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TaskWorkflowAttemptItem">
+                                <Border Margin="0,0,0,10" Classes="chatRowHost">
+                                    <Panel>
+                                        <!-- 1. Completed / settled Agent attempt card -->
+                                        <Grid IsVisible="{Binding IsAgent}" ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="0,0,6,0">
+                                            <Border Grid.Column="0" Classes="chatAvatar agent" VerticalAlignment="Top">
+                                                <Panel>
+                                                    <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="14" Height="14"
+                                                                               IsVisible="{Binding HasRuntime}" />
+                                                    <icons:MaterialIcon Kind="RobotOutline" Width="14" Height="14"
+                                                                        Foreground="{DynamicResource AccentTextBrush}"
+                                                                        IsVisible="{Binding !HasRuntime}" />
+                                                </Panel>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <Border Classes="chatAgentCard" Padding="11,8">
+                                                    <views:MarkdownDocumentView Markdown="{Binding SummaryText}"
+                                                                                IsVisible="{Binding HasSummary}" />
+                                                </Border>
+                                                <StackPanel Spacing="2" Margin="4,0,0,0">
+                                                    <WrapPanel ItemSpacing="6" LineSpacing="3">
+                                                        <icons:MaterialIcon Kind="{Binding StatusIcon}" Foreground="{Binding Brush}" Width="13" Height="13"
+                                                                            ToolTip.Tip="{Binding StatusTooltip}" VerticalAlignment="Center" />
+                                                        <Border Padding="5,1" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}"
+                                                                IsVisible="{Binding ShowAttemptNumber}">
+                                                            <TextBlock Text="{Binding AttemptBadgeText}" Classes="muted" FontSize="10.5" FontWeight="SemiBold" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding ModelDisplayText}" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                                                                   IsVisible="{Binding HasModelDisplay}" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                                    IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                            <icons:MaterialIcon Kind="ClockOutline" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <Border Padding="5,1" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}"
+                                                                IsVisible="{Binding HasTokens}"
+                                                                ToolTip.Tip="{Binding TokenTooltip}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                                <icons:MaterialIcon Kind="Creation" Width="10.5" Height="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding TokenText}" Classes="muted" FontSize="10.5" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <Border Padding="5,1" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}"
+                                                                IsVisible="{Binding HasRevision}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                                <icons:MaterialIcon Kind="SourceCommit" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding RevisionText}" Classes="muted" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="10.5" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </WrapPanel>
+                                                    <TextBlock Text="{Binding TimeRangeText}" Classes="chatHoverMeta" FontSize="10.5" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 2. Running Agent attempt card (immediately shows expected Runtime logo & model) -->
+                                        <Grid IsVisible="{Binding IsAgentRunning}" ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="0,0,6,0">
+                                            <Border Grid.Column="0" Classes="chatAvatar agent" VerticalAlignment="Top">
+                                                <Panel>
+                                                    <controls:RuntimeBrandLogo Runtime="{Binding Runtime}" Width="14" Height="14"
+                                                                               IsVisible="{Binding HasRuntime}" />
+                                                    <icons:MaterialIcon Kind="RobotOutline" Width="14" Height="14"
+                                                                        Foreground="{DynamicResource AccentTextBrush}"
+                                                                        IsVisible="{Binding !HasRuntime}" />
+                                                </Panel>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <Border Classes="chatAgentCard" Padding="11,8" HorizontalAlignment="Left">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                        <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2" IsIndeterminate="True" />
+                                                        <TextBlock Text="{Binding SummaryText}" Classes="muted" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <WrapPanel ItemSpacing="6" LineSpacing="2" Margin="4,0,0,0">
+                                                    <Border Padding="5,1" CornerRadius="999" Background="{DynamicResource SurfaceInsetBrush}"
+                                                            IsVisible="{Binding ShowAttemptNumber}">
+                                                        <TextBlock Text="{Binding AttemptBadgeText}" Classes="muted" FontSize="10.5" FontWeight="SemiBold" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding ModelDisplayText}" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                                                               IsVisible="{Binding HasModelDisplay}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                                IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                        <icons:MaterialIcon Kind="ClockOutline" Width="11" Height="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 3. Running Harness divider row (mutually exclusive with IsHarness, zero overlap) -->
+                                        <StackPanel IsVisible="{Binding IsHarnessRunning}" Spacing="2" Margin="0,2">
+                                            <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                                                <Border Grid.Column="0" Height="1" Background="{DynamicResource BorderDividerBrush}" VerticalAlignment="Center" Opacity="0.7" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <suki:CircleProgressBar Width="12" Height="12" StrokeWidth="2" IsIndeterminate="True" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding SummaryText}" Classes="muted" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding DurationText}" Classes="muted" FontSize="11" VerticalAlignment="Center"
+                                                               IsVisible="{Binding DurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                </StackPanel>
+                                                <Border Grid.Column="2" Height="1" Background="{DynamicResource BorderDividerBrush}" VerticalAlignment="Center" Opacity="0.7" />
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- 4. Completed Harness deterministic event row (shared ChatActionEventRow) -->
+                                        <views:ChatActionEventRow DataContext="{Binding ActionEventCard}"
+                                                                  IsVisible="{Binding $parent[Panel].((vm:TaskWorkflowAttemptItem)DataContext).IsHarness}" />
+
+                                        <!-- 5. Owner Human response bubble (matching Chat owner bubble) -->
+                                        <Grid IsVisible="{Binding IsHuman}" ColumnDefinitions="*,Auto" ColumnSpacing="7"
+                                              HorizontalAlignment="Right" Margin="28,0,0,0">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <Border Classes="chatOwnerBubble">
+                                                    <SelectableTextBlock Text="{Binding SummaryText}"
+                                                                         TextWrapping="Wrap"
+                                                                         Foreground="{DynamicResource ActionForegroundBrush}" />
+                                                </Border>
+                                                <TextBlock Classes="chatHoverMeta"
+                                                           Text="{Binding TimeRangeText}"
+                                                           HorizontalAlignment="Right"
+                                                           Margin="0,0,4,0" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Classes="chatAvatar owner" VerticalAlignment="Top">
+                                                <icons:MaterialIcon Kind="AccountCircleOutline" Width="15" Height="15"
+                                                                    Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                        </Grid>
+                                    </Panel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid x:Name="WorkflowPendingReply" ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="0,6,6,0">
+                        <Grid.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                <Binding Path="IsSubmittingWorkflowNeedsInput" />
+                                <Binding Path="Workflow.IsWaitingForReply" />
+                            </MultiBinding>
+                        </Grid.IsVisible>
+                        <Border Classes="chatAvatar agent" VerticalAlignment="Top">
+                            <icons:MaterialIcon Kind="RobotOutline" Width="14" Height="14"
+                                                Foreground="{DynamicResource AccentTextBrush}" />
+                        </Border>
+                        <Border Grid.Column="1" Classes="chatAgentCard" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <suki:CircleProgressBar Width="13" Height="13" StrokeWidth="2" IsIndeterminate="True" />
+                                <TextBlock Text="{DynamicResource Loc.Chat.Thinking}" Classes="muted" FontSize="12.5"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

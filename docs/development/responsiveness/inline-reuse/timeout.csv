@@ -1,0 +1,3 @@
+build,interaction,iteration,scale,elapsedMs,dispatchMs,x,y,width,height,outcome
+baseline,startup,1,1,8332.584,7442.461,1122.0,9.0,25.0,25.0,ok
+candidate,startup,1,1,26985.857,17309.061,1122.0,9.0,25.0,25.0,TimeoutException

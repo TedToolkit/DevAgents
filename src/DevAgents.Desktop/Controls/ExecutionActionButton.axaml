@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Controls.ExecutionActionButton" x:Name="Root">
+    <Border Classes="taskActionGroup" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,Auto">
+            <Button x:Name="PrimaryActionButton" Classes="taskAction"
+                    Padding="8,2" MinWidth="{Binding #Root.PrimaryMinWidth}"
+                    Command="{Binding #Root.PrimaryCommand}"
+                    CommandParameter="{Binding #Root.PrimaryCommandParameter}"
+                    IsEnabled="{Binding #Root.IsPrimaryEnabled}"
+                    services:DisabledTooltip.Reason="{Binding #Root.PrimaryDisabledReason}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <icons:MaterialIcon Kind="{Binding #Root.PrimaryIcon}"
+                                        Foreground="{Binding #Root.PrimaryIconBrush}"
+                                        Width="15" Height="15" />
+                    <TextBlock Text="{Binding #Root.PrimaryText}" />
+                </StackPanel>
+            </Button>
+            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1,0,0,0">
+                <Button x:Name="MenuActionButton" Classes="taskAction"
+                        IsEnabled="{Binding #Root.IsMenuEnabled}"
+                        ToolTip.Tip="{Binding #Root.MenuToolTip}"
+                        services:DisabledTooltip.Reason="{Binding #Root.MenuDisabledReason}">
+                    <icons:MaterialIcon Kind="ChevronDown" Width="15" Height="15" />
+                </Button>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

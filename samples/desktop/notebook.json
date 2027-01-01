@@ -1,0 +1,49 @@
+{
+  "id": 1,
+  "name": "Sample/Notebook",
+  "area": "Editor",
+  "examples": [
+    {
+      "title": "Keep the selected note visible",
+      "outcome": "Restore focus to the edited note after saving.",
+      "state": "Running"
+    },
+    {
+      "title": "Navigate notes with the keyboard",
+      "outcome": "Move between notes without losing the current selection.",
+      "state": "Blocked"
+    },
+    {
+      "title": "Recover a draft after a crash",
+      "outcome": "Restore unsaved text when the notebook reopens.",
+      "state": "Failed",
+      "note": "The recovery test restored the title but lost the last paragraph."
+    },
+    {
+      "title": "Choose a default export format",
+      "outcome": "Remember the last format used for export.",
+      "state": "Confirm",
+      "note": "Should the first export use Markdown or plain text?"
+    },
+    {
+      "title": "Preview Markdown tables",
+      "outcome": "Align columns and preserve inline links in preview.",
+      "state": "Backlog"
+    },
+    {
+      "title": "Export note titles as a Markdown list",
+      "outcome": "Add ConvertTo-NoteList in src/Items.ps1. Accept an Items array, return one '- Title' string per entry in order and return no output for an empty list. Add assertions in tests/Items.Tests.ps1. Run build/verify.ps1 to check them.",
+      "state": "Backlog"
+    },
+    {
+      "title": "Count words in the selection",
+      "outcome": "Update the count when the selection changes.",
+      "state": "Done"
+    },
+    {
+      "title": "Try Notebook delivery feedback",
+      "outcome": "Check the Notebook title prefix in src/Items.ps1. Use Request changes here to suggest a new prefix.",
+      "state": "Trial"
+    }
+  ]
+}

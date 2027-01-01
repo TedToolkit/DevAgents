@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.ScopeDiagnosticsButton" x:DataType="vm:WorkspaceBrowserViewModel"
+             IsVisible="{Binding HasScopeDiagnostics}">
+    <UserControl.Styles>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic">
+            <Setter Property="Kind" Value="AlertCircleOutline" />
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic.error">
+            <Setter Property="Foreground" Value="{DynamicResource TextDangerBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Diagnostics.Error}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic.warning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Diagnostics.Warning}" />
+        </Style>
+        <Style Selector="icons|MaterialIcon.scopeDiagnostic.info">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="ToolTip.Tip" Value="{DynamicResource Loc.Diagnostics.Info}" />
+        </Style>
+    </UserControl.Styles>
+    <Button x:Name="DiagnosticsButton" Classes="breadcrumb" Padding="1" Width="20" Height="20" MinWidth="0" MinHeight="0" VerticalAlignment="Top"
+            ToolTip.Tip="{DynamicResource Loc.Diagnostics.Title}" AutomationProperties.Name="{DynamicResource Loc.Diagnostics.Title}">
+        <icons:MaterialIcon Classes="scopeDiagnostic" Classes.error="{Binding HasErrorDiagnostics}"
+                            Classes.warning="{Binding HasWarningDiagnostics}" Classes.info="{Binding HasInfoDiagnostics}" />
+        <Button.Flyout>
+            <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft" IsCompact="True">
+                <Border Width="510">
+                        <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding ScopeDiagnostics}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ScopeDiagnostic">
+                                        <Grid ColumnDefinitions="18,20,*" ColumnSpacing="8" Margin="4,6">
+                                            <icons:MaterialIcon Classes="scopeDiagnostic" Classes.error="{Binding IsError}"
+                                                                Classes.warning="{Binding IsWarning}" Classes.info="{Binding IsInfo}"
+                                                                VerticalAlignment="Top" Margin="0,1,0,0" />
+                                            <Border x:Name="DiagnosticSource" Grid.Column="1" Width="18" Height="18" CornerRadius="4"
+                                                    Background="Transparent" VerticalAlignment="Top" IsVisible="{Binding HasSource}"
+                                                    ToolTip.Tip="{Binding SourceTooltip}" AutomationProperties.Name="{Binding SourceTooltip}">
+                                                <Panel>
+                                                    <icons:MaterialIcon Kind="{Binding DisplaySourceIcon}" Width="17" Height="17"
+                                                                        Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                        IsVisible="{Binding SourceAvatar, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                    <Image Source="{Binding SourceAvatar}" Stretch="Uniform" />
+                                                </Panel>
+                                            </Border>
+                                            <SelectableTextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" FontSize="13"
+                                                                 Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                </Border>
+            </controls:WorkspaceFlyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

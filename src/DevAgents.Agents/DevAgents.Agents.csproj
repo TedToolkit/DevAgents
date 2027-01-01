@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

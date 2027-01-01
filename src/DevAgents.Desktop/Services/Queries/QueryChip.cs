@@ -1,0 +1,43 @@
+// -----------------------------------------------------------------------
+// <copyright file="QueryChip.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+namespace DevAgents.Desktop.Services;
+
+internal sealed record QueryChip(QueryToken Token, string? Color, string? DisplayOverride = null, string? FullName = null)
+{
+    public string Prefix
+    {
+        get
+        {
+            return Token.Qualifier + ":";
+        }
+    }
+
+    public string Value
+    {
+        get
+        {
+            return Token.Value;
+        }
+    }
+
+    public string DisplayValue
+    {
+        get
+        {
+            return DisplayOverride ?? Value;
+        }
+    }
+
+    public string? Tooltip
+    {
+        get
+        {
+            return FullName != DisplayValue ? FullName : null;
+        }
+    }
+}

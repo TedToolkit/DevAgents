@@ -1,0 +1,50 @@
+// -----------------------------------------------------------------------
+// <copyright file="ApplicationUpdateMachine.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using DevAgents.Application.Contracts.Dtos;
+
+using TedToolkit.Orchestration.StateMachine;
+
+using static DevAgents.Application.Contracts.Dtos.ApplicationUpdateStage;
+
+namespace DevAgents.Application.Updates;
+
+[StateMachine<ApplicationUpdateStage>]
+internal sealed partial class ApplicationUpdateMachine
+{
+    [TransitionTo(Checking, Idle, UpToDate, Available, Failed, Ready)]
+    public partial void Check();
+
+    [TransitionTo(UpToDate, Checking)]
+    public partial void NoUpdate();
+
+    [TransitionTo(Ready, Checking, Guard = nameof(SamePackage))]
+    [TransitionOtherwiseTo(Available, Checking)]
+    public partial void Offer(string? stagedVersion, string version);
+
+    [TransitionTo(Failed, Checking)]
+    public partial void CheckFailed();
+
+    [TransitionTo(Idle, Idle, Checking, UpToDate, Available, Failed, Ready)]
+    public partial void Reset();
+
+    [TransitionTo(Downloading, Available, Failed)]
+    public partial void Download();
+
+    [TransitionWhen(Ready, Downloading, UpdaterPrepareStatus.Ready)]
+    [TransitionWhen(Available, Downloading, UpdaterPrepareStatus.Unavailable)]
+    [TransitionOtherwiseTo(Failed, Downloading)]
+    public partial void FinishDownload(UpdaterPrepareStatus status);
+
+    [TransitionTo(Restarting, Ready)]
+    public partial void Restart();
+
+    private static bool SamePackage(string? stagedVersion, string version)
+    {
+        return stagedVersion is not null && stagedVersion == version;
+    }
+}

@@ -1,0 +1,56 @@
+<StackPanel xmlns="https://github.com/avaloniaui"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:controls="using:DevAgents.Desktop.Controls"
+            xmlns:models="using:DevAgents.Desktop.Models"
+            xmlns:services="using:DevAgents.Desktop.Services"
+            xmlns:icons="using:Material.Icons.Avalonia"
+            x:Class="DevAgents.Desktop.Controls.StatusSummaryFlyoutContent" x:Name="Root"
+            Width="{Binding #Root.FlyoutWidth}" Spacing="10">
+    <StackPanel.Resources>
+        <DataTemplate x:Key="StatusChoice" x:DataType="models:IStatusSummaryChoice">
+            <Button Classes="statusSummaryItem"
+                    IsEnabled="{Binding HasCount}"
+                    services:DisabledTooltip.Reason="{Binding $parent[controls:StatusSummaryFlyoutContent].NoItemsInStatusReason}"
+                    Click="OnStatusItemClicked"
+                    CommandParameter="{Binding StatusKey}">
+                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                    <icons:MaterialIcon Kind="{Binding Icon}" Foreground="{Binding Brush}" Width="15" Height="15"
+                                        VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Opacity="{Binding CountOpacity}"
+                               HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </StackPanel.Resources>
+        <TextBlock Text="{Binding #Root.HeaderTitle}" FontSize="13"
+                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+        <controls:StatusPopupCard Title="{Binding #Root.ActiveCardTitle}"
+                                  IconKind="{Binding #Root.ActiveIconKind}"
+                                  IconBrush="{Binding #Root.ActiveIconBrush}"
+                                  CountText="{Binding #Root.ActiveCount}"
+                                  IsHeaderInteractive="True"
+                                  IsHeaderEnabled="{Binding #Root.HasActive}"
+                                  DisabledHeaderReason="{Binding #Root.NoActiveReason}"
+                                  HeaderClicked="OnActiveHeaderClicked">
+            <controls:StatusPopupCard.CardContent>
+                <ItemsControl ItemsSource="{Binding #Root.ActiveItems}" ItemTemplate="{StaticResource StatusChoice}" />
+            </controls:StatusPopupCard.CardContent>
+        </controls:StatusPopupCard>
+        <controls:StatusPopupCard Title="{Binding #Root.ArchivedCardTitle}"
+                                  IconKind="ArchiveOutline"
+                                  IconBrush="{DynamicResource TextMutedBrush}"
+                                  CountText="{Binding #Root.ArchivedCount}"
+                                  IsHeaderInteractive="True"
+                                  IsHeaderEnabled="{Binding #Root.HasArchived}"
+                                  DisabledHeaderReason="{Binding #Root.NoArchivedReason}"
+                                  HeaderClicked="OnArchivedHeaderClicked">
+            <controls:StatusPopupCard.CardContent>
+                <ItemsControl ItemsSource="{Binding #Root.ArchivedItems}" ItemTemplate="{StaticResource StatusChoice}" />
+            </controls:StatusPopupCard.CardContent>
+    </controls:StatusPopupCard>
+</StackPanel>

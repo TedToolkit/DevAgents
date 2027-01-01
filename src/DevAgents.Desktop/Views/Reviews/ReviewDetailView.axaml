@@ -1,0 +1,567 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             x:Class="DevAgents.Desktop.Views.ReviewDetailView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Resources>
+        <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="Button.roundPill">
+            <Setter Property="Background" Value="{DynamicResource SurfaceInsetBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.roundPill.selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+        <Style Selector="Button.verdictChip">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderOutlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="Button.verdictChip.selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*" Margin="20,20,20,15" RowSpacing="10">
+        <!-- Header -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <views:MarkdownTitle x:Name="ReviewDetailTitle" Markdown="{Binding ReviewDetailSource.PullRequest.Title}"
+                                 FontSize="24" FontWeight="Bold" TextWrapping="Wrap" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                <ItemsControl ItemsSource="{Binding ReviewDetail.Rounds}" IsVisible="{Binding ReviewDetail.HasRounds}"
+                              VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ReviewRoundListItem">
+                            <Button Classes="roundPill" Classes.selected="{Binding IsSelected}"
+                                    Command="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.SelectRoundCommand}"
+                                    CommandParameter="{Binding .}"
+                                    ToolTip.Tip="{Binding SummaryLine}">
+                                <TextBlock Text="{Binding Label}" FontSize="11.5" FontWeight="SemiBold" />
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button x:Name="OpenReviewRepositoryButton" Classes="breadcrumb" Click="OpenNativeReview"
+                        VerticalAlignment="Center" Padding="5" ToolTip.Tip="{Binding ReviewDetailSource.PullRequest.Url}"
+                        AutomationProperties.Name="{DynamicResource Loc.Reviews.OpenNative}">
+                    <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="20" Height="20" />
+                </Button>
+                <Button x:Name="ReviewDetailStatusButton" Classes="breadcrumb" Padding="6" VerticalAlignment="Center"
+                        ToolTip.Tip="{Binding ReviewDetail.ExecutionStatusDescription}"
+                        AutomationProperties.Name="{Binding ReviewDetail.ExecutionStatusText}">
+                    <icons:MaterialIcon Kind="{Binding ReviewDetail.ExecutionStatusIcon}"
+                                        Foreground="{Binding ReviewDetail.ExecutionStatusBrush}" Width="18" Height="18" />
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
+                            <views:ReviewStatusDiagramView CurrentStatus="{Binding ReviewDetail.ExecutionStatus}" />
+                        </controls:WorkspaceFlyout>
+                    </Button.Flyout>
+                </Button>
+                <views:ReviewActionButton Browser="{Binding .}" Review="{Binding ReviewDetailSource}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- New Commits Since Last Round Banner -->
+        <Border Grid.Row="1" x:Name="NewCommitsBanner" Classes="panel" Padding="10,7"
+                BorderBrush="{DynamicResource StatusWarningBrush}" BorderThickness="1"
+                IsVisible="{Binding ReviewDetail.HasNewCommitsSinceLatestRound}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <icons:MaterialIcon Kind="SourceCommit" Width="16" Height="16"
+                                        Foreground="{DynamicResource StatusWarningBrush}" />
+                    <TextBlock Text="{Binding ReviewDetail.NewCommitsBannerText}" FontSize="12"
+                               FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="BannerReReviewButton" Classes="Accent" Padding="10,4"
+                        Command="{Binding ReviewDetail.ReReviewCommand}"
+                        IsEnabled="{Binding !ReviewDetail.IsBusy}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.OperationInProgress}">
+                    <TextBlock Text="{DynamicResource Loc.Reviews.ReReview}" FontSize="12" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- 3-Tab Workbench: Overview / Changes / Review -->
+        <TabControl Grid.Row="2" x:Name="ReviewDetailTabs" Classes="taskDetailTabs"
+                    SelectedIndex="{Binding ReviewDetail.SelectedTabIndex}"
+                    VerticalContentAlignment="Stretch">
+            <!-- 1. OVERVIEW -->
+            <TabItem Header="{DynamicResource Loc.Reviews.Overview}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,12,0,0">
+                    <StackPanel Spacing="14">
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4">
+                            <TextBlock Text="{Binding ReviewDetailReference}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding ReviewDetailNativeReference}" Classes="muted" VerticalAlignment="Center"
+                                       IsVisible="{Binding DetailReview, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <Border BorderBrush="{DynamicResource BorderDividerBrush}" BorderThickness="1" CornerRadius="8" Padding="5,1"
+                                    IsVisible="{Binding ReviewDetailSource.PullRequest.IsDraft, FallbackValue=False}">
+                                <TextBlock Text="{DynamicResource Loc.Reviews.DraftBadge}" Classes="muted" FontSize="11" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                        IsVisible="{Binding ReviewDetailSource.PullRequest.TargetBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+                                <icons:MaterialIcon Kind="SourceBranch" Width="15" Height="15" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                <Button x:Name="ReviewDetailSourceBranchButton" Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="source"
+                                        Click="OpenReviewBranch" VerticalAlignment="Center"
+                                        IsVisible="{Binding ReviewDetailSource.PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}"
+                                        IsEnabled="{Binding ReviewDetailSourceBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        ToolTip.Tip="{Binding ReviewDetailSourceBranchUrl}"
+                                        AutomationProperties.Name="{Binding ReviewDetailSource.PullRequest.SourceBranch}">
+                                    <TextBlock Text="{Binding ReviewDetailSource.PullRequest.SourceBranch}" FontSize="12"
+                                               Foreground="{DynamicResource LinkBrush}" />
+                                </Button>
+                                <TextBlock Text="→" Classes="muted" FontSize="12" VerticalAlignment="Center"
+                                           IsVisible="{Binding ReviewDetailSource.PullRequest.SourceBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                                <Button x:Name="ReviewDetailTargetBranchButton" Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="target"
+                                        Click="OpenReviewBranch" VerticalAlignment="Center"
+                                        IsEnabled="{Binding ReviewDetailTargetBranchUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        ToolTip.Tip="{Binding ReviewDetailTargetBranchUrl}"
+                                        AutomationProperties.Name="{Binding ReviewDetailSource.PullRequest.TargetBranch}">
+                                    <TextBlock Text="{Binding ReviewDetailSource.PullRequest.TargetBranch}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource LinkBrush}" />
+                                </Button>
+                            </StackPanel>
+                            <Border Classes="metaBadge" Padding="6,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="{DynamicResource Loc.Reviews.BaseHeadSha}" Classes="muted" FontSize="11" />
+                                    <TextBlock Text="{Binding ReviewDetail.BaseShaText}" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11" />
+                                    <TextBlock Text=".." Classes="muted" FontSize="11" />
+                                    <TextBlock Text="{Binding ReviewDetail.LatestHeadShaText}" FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11" />
+                                </StackPanel>
+                            </Border>
+                            <ItemsControl ItemsSource="{Binding ReviewDetailSource.PullRequest.Labels}" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:NativeLabel">
+                                        <Border CornerRadius="8" Padding="6,1" BorderThickness="1"
+                                                Background="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Background}"
+                                                BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                                            <TextBlock Text="{Binding Name}" FontSize="11"
+                                                       Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </WrapPanel>
+
+                        <Border Height="1" Background="{DynamicResource BorderDividerBrush}" />
+
+                        <views:MarkdownDocumentView x:Name="ReviewBodyMarkdown"
+                                                    Markdown="{Binding ReviewDetailSource.PullRequest.Body}"
+                                                    BaseUri="{Binding ReviewDetailSource.PullRequest.Url}"
+                                                    IsVirtualizationEnabled="False" />
+
+                        <!-- Review Round History -->
+                        <Border Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasRounds}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Reviews.ReviewRounds}" Classes="section" />
+                                <ItemsControl ItemsSource="{Binding ReviewDetail.Rounds}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ReviewRoundListItem">
+                                            <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6" Padding="10,7" Margin="0,0,0,6">
+                                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                                                    <TextBlock Text="{Binding Label}" FontWeight="Bold" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ShortHeadSha}"
+                                                               FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5"
+                                                               Classes="muted" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding SummaryLine}" Classes="muted" FontSize="12"
+                                                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="panel" Padding="12"
+                                IsVisible="{Binding DetailReview, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{DynamicResource Loc.Reviews.CandidateHistory}" Classes="section" />
+                                <SelectableTextBlock x:Name="CurrentReviewCandidate"
+                                                     Text="{Binding DetailReview.CurrentCandidateRevision}"
+                                                     Classes="muted" TextWrapping="Wrap" />
+                                <ItemsControl x:Name="ReviewCandidateHistory" ItemsSource="{Binding DetailReview.CandidateRevisions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding .}" Margin="0,2" Classes="muted" TextWrapping="Wrap" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- 2. CHANGES -->
+            <TabItem Header="{DynamicResource Loc.Reviews.Changes}">
+                <controls:CodeDiffViewer x:Name="ReviewDiffViewer"
+                                         Margin="0,12,0,0"
+                                         ShowFileTree="True"
+                                         IsFileTreeExpanded="{Binding ReviewDetail.IsFileTreeExpanded}"
+                                         FileTreeItems="{Binding ReviewDetail.FileTreeItems}"
+                                         SelectedFile="{Binding ReviewDetail.SelectedDiffFile}"
+                                         HasFiles="{Binding ReviewDetail.HasDiffFiles}"
+                                         HasMultipleFiles="{Binding ReviewDetail.HasMultipleDiffFiles}"
+                                         ViewedProgressText="{Binding ReviewDetail.ViewedProgressText}"
+                                         FilterText="{Binding ReviewDetail.DiffFilterText, Mode=TwoWay}"
+                                         TotalInsertionsText="{Binding ReviewDetail.TotalInsertionsText}"
+                                         TotalDeletionsText="{Binding ReviewDetail.TotalDeletionsText}"
+                                         SummaryFilesText="{Binding ReviewDetail.DiffSummaryFilesText}"
+                                         IsLoading="{Binding ReviewDetail.IsLoadingDiff}"
+                                         UnavailableReason="{Binding ReviewDetail.DiffUnavailableReason}"
+                                         HasUnavailableReason="{Binding ReviewDetail.HasDiffUnavailableReason}"
+                                         PreviousFileCommand="{Binding ReviewDetail.SelectPreviousDiffFileCommand}"
+                                         NextFileCommand="{Binding ReviewDetail.SelectNextDiffFileCommand}"
+                                         ToggleFileTreeCommand="{Binding ReviewDetail.ToggleFileTreeCommand}"
+                                         SelectTreeFileCommand="{Binding ReviewDetail.SelectTreeFileCommand}"
+                                         OpenLocalFileCommand="{Binding ReviewDetail.OpenLocalDiffFileCommand}" />
+            </TabItem>
+
+            <!-- 3. FINDINGS WORKFLOW -->
+            <TabItem Header="{DynamicResource Loc.Reviews.ReviewTab}">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,12,0,0">
+                    <!-- Contextual Status & Diagnostic Banners (hidden when Idle) -->
+                    <StackPanel Spacing="6">
+                        <Border Classes="panel" Padding="10,8" IsVisible="{Binding ReviewDetail.IsExecutionActive}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <suki:Loading LoadingStyle="Simple" Width="15" Height="15" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ReviewDetail.ExecutionStatusText}" FontWeight="SemiBold"
+                                               FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ReviewDetail.LiveStageMessage}" Classes="muted" FontSize="12"
+                                               VerticalAlignment="Center" IsVisible="{Binding ReviewDetail.HasLiveStageMessage}" />
+                                    <TextBlock Text="{Binding ReviewDetail.BusyMessage}" Classes="muted" FontSize="12"
+                                               VerticalAlignment="Center" IsVisible="{Binding !ReviewDetail.HasLiveStageMessage}" />
+                                </StackPanel>
+                                <Border Grid.Column="1" CornerRadius="6" Padding="7,2" Background="{DynamicResource SurfaceInsetBrush}"
+                                        BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
+                                        IsVisible="{Binding ReviewDetail.HasIsolatedWorktree}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <icons:MaterialIcon Kind="FolderLockOutline" Width="12" Height="12"
+                                                            Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.IsolatedWorktree}" FontSize="11" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Classes="panel" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.IsViewingHistoricalRound}">
+                            <TextBlock Text="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}" Classes="muted" FontSize="12" />
+                        </Border>
+
+                        <Border Classes="panel" BorderBrush="{DynamicResource StatusDangerBrush}"
+                                BorderThickness="1" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.HasWorkflowError}">
+                            <TextBlock Text="{Binding ReviewDetail.WorkflowError}"
+                                       Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border Classes="panel" BorderBrush="{DynamicResource StatusDangerBrush}"
+                                BorderThickness="1" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.HasSelectedRoundDiagnostic}">
+                            <TextBlock Text="{Binding ReviewDetail.SelectedRoundDiagnostic}"
+                                       Foreground="{DynamicResource StatusDangerBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Border Classes="panel" BorderBrush="{DynamicResource StatusSuccessBrush}"
+                                BorderThickness="1" Padding="9,7"
+                                IsVisible="{Binding ReviewDetail.HasPublicationReceipt}">
+                            <TextBlock Text="{Binding ReviewDetail.PublicationReceiptSummary}"
+                                       Foreground="{DynamicResource StatusSuccessBrush}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Clean Empty State + Structured Findings & Open Threads -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        MaxWidth="440" Margin="0,48,0,0"
+                                        IsVisible="{Binding ReviewDetail.ShowEmptyFindingsState}">
+                                <icons:MaterialIcon Kind="ClipboardCheckOutline" Width="34" Height="34"
+                                                    Foreground="{DynamicResource TextMutedBrush}" Opacity="0.65"
+                                                    HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Reviews.NoFindingsTitle}"
+                                           FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource Loc.Reviews.NoRoundsYet}" Classes="muted"
+                                           FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <!-- Review Summary -->
+                            <Border Classes="panel" Padding="14" IsVisible="{Binding ReviewDetail.HasAiSummary}">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="4" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="ClipboardTextOutline" Width="16" Height="16"
+                                                                Foreground="{DynamicResource IconCategoryAiBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.AssessmentOverview}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                            <Border Classes="metaBadge" Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ReviewDetail.SelectedRoundLabel}" FontSize="11" Classes="muted" />
+                                            </Border>
+                                            <Border CornerRadius="6" Padding="6,1" Background="{DynamicResource SurfaceInsetBrush}"
+                                                    BorderBrush="{DynamicResource BorderOutlineBrush}" BorderThickness="1"
+                                                    IsVisible="{Binding ReviewDetail.HasIsolatedWorktree}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <icons:MaterialIcon Kind="FolderLockOutline" Width="12" Height="12"
+                                                                        Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                                    <TextBlock Text="{DynamicResource Loc.Reviews.IsolatedWorktree}" FontSize="11" />
+                                                </StackPanel>
+                                            </Border>
+                                        </WrapPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="7,2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ReviewDetail.AssessmentCountsText}" FontSize="11" Classes="muted" />
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="{Binding ReviewDetail.AiSummaryText}" FontSize="12.5" LineHeight="19"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Missing & Incomplete Items -->
+                            <Border Classes="panel" Padding="14"
+                                    BorderBrush="{DynamicResource StatusWarningBrush}" BorderThickness="1"
+                                    IsVisible="{Binding ReviewDetail.HasMissingItems}">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="AlertOutline" Width="16" Height="16"
+                                                                Foreground="{DynamicResource StatusWarningBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.MissingItems}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="6,1">
+                                            <TextBlock Text="{Binding ReviewDetail.MissingItems.Count}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding ReviewDetail.MissingItems}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                                    <TextBlock Text="•" FontWeight="Bold" Foreground="{DynamicResource StatusWarningBrush}" />
+                                                    <TextBlock Text="{Binding .}" FontSize="12.5" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Code Issues & Findings -->
+                            <Border Classes="panel" Padding="14" IsVisible="{Binding ReviewDetail.HasTriageFindings}">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="CodeTagsCheck" Width="16" Height="16"
+                                                                Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.CodeFindings}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="6,1">
+                                            <TextBlock Text="{Binding ReviewDetail.TriageFindings.Count}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding ReviewDetail.TriageFindings}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ReviewFindingTriageItem">
+                                                <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6"
+                                                        BorderBrush="{Binding SeverityBrush}" BorderThickness="3,1,1,1"
+                                                        Padding="10,8" Margin="0,0,0,8">
+                                                    <StackPanel Spacing="6">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3" VerticalAlignment="Center">
+                                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                          IsEnabled="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.CanEditSelectedRound}"
+                                                                          Content="{DynamicResource Loc.Reviews.IncludeInPublish}" FontSize="11.5" />
+                                                                <Border Background="{Binding SeverityBrush}" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding SeverityLabel}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                                                </Border>
+                                                                <Border Classes="metaBadge" Padding="6,1" BorderBrush="{Binding CategoryBrush}"
+                                                                        BorderThickness="1" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding CategoryLabel}" FontSize="10.5" FontWeight="SemiBold"
+                                                                               Foreground="{Binding CategoryBrush}" />
+                                                                </Border>
+                                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding LocationText}" Classes="muted"
+                                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
+                                                            </WrapPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                                                <Button Classes="breadcrumb" Padding="6,2"
+                                                                        Command="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.JumpToFindingInDiffCommand}"
+                                                                        CommandParameter="{Binding .}">
+                                                                    <TextBlock Text="{DynamicResource Loc.Reviews.JumpToDiff}" FontSize="11" />
+                                                                </Button>
+                                                                <ToggleButton Padding="6,2" FontSize="11"
+                                                                              IsChecked="{Binding IsDismissed, Mode=TwoWay}"
+                                                                              IsEnabled="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.CanEditSelectedRound}"
+                                                                              services:DisabledTooltip.Reason="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}"
+                                                                              Content="{DynamicResource Loc.Reviews.Dismiss}" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <TextBox Text="{Binding EditedBody, Mode=TwoWay}"
+                                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                                 IsReadOnly="{Binding !$parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.CanEditSelectedRound}" />
+                                                        <Border Background="{DynamicResource SurfacePanelBrush}" CornerRadius="4" Padding="8,5"
+                                                                IsVisible="{Binding HasSuggestedFix}">
+                                                            <TextBlock Text="{Binding SuggestedFix}" FontFamily="{DynamicResource MarkdownCodeFontFamily}"
+                                                                       FontSize="11.5" TextWrapping="Wrap" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Open Native Threads -->
+                            <Border Classes="panel" Padding="14" IsVisible="{Binding ReviewDetail.HasTriageThreads}">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <icons:MaterialIcon Kind="CommentTextMultipleOutline" Width="16" Height="16"
+                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                            <TextBlock Text="{DynamicResource Loc.Reviews.OpenThreads}" Classes="section"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Classes="metaBadge" Padding="6,1">
+                                            <TextBlock Text="{Binding ReviewDetail.TriageThreads.Count}" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding ReviewDetail.TriageThreads}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ReviewThreadTriageItem">
+                                                <Border Background="{DynamicResource SurfaceInsetBrush}" CornerRadius="6"
+                                                        Padding="10,8" Margin="0,0,0,8">
+                                                    <StackPanel Spacing="5">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="3" VerticalAlignment="Center">
+                                                                <CheckBox IsChecked="{Binding SelectedToResolve, Mode=TwoWay}"
+                                                                          IsEnabled="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.CanEditSelectedRound}"
+                                                                          Content="{DynamicResource Loc.Reviews.ResolveThread}" FontSize="11.5" />
+                                                                <Border Background="{Binding EvaluationStatusBrush}" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding EvaluationStatusLabel}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                                                </Border>
+                                                                <TextBlock Text="{Binding AuthorText}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding LocationText}" Classes="muted"
+                                                                           FontFamily="{DynamicResource MarkdownCodeFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
+                                                            </WrapPanel>
+                                                            <Button Grid.Column="1" Classes="breadcrumb" Padding="6,2"
+                                                                    Command="{Binding $parent[views:ReviewDetailView].((vm:WorkspaceBrowserViewModel)DataContext).ReviewDetail.JumpToThreadInDiffCommand}"
+                                                                    CommandParameter="{Binding .}">
+                                                                <TextBlock Text="{DynamicResource Loc.Reviews.JumpToDiff}" FontSize="11" />
+                                                            </Button>
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding CommentPreview}" FontSize="12" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding EvidenceSummary}" Classes="muted" FontSize="11.5"
+                                                                   TextWrapping="Wrap" IsVisible="{Binding HasEvidenceSummary}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Stale-Head Protection + Human-Gated Publish Footer -->
+                    <Border Grid.Row="2" Classes="panel" Padding="12" IsVisible="{Binding ReviewDetail.HasSelectedRound}">
+                        <StackPanel Spacing="8">
+                            <Border x:Name="StaleHeadWarningBanner" Background="{DynamicResource SurfaceInsetBrush}"
+                                    BorderBrush="{DynamicResource StatusWarningBrush}" BorderThickness="1"
+                                    CornerRadius="6" Padding="8,6"
+                                    IsVisible="{Binding ReviewDetail.IsStaleHeadWarningVisible}">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding ReviewDetail.StaleHeadMessage}" FontSize="12"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <Button Grid.Column="1" Classes="Accent" Padding="8,3"
+                                            Command="{Binding ReviewDetail.ReReviewCommand}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.ReReview}" FontSize="11.5" />
+                                    </Button>
+                                    <Button Grid.Column="2" Classes="breadcrumb" Padding="8,3"
+                                            Command="{Binding ReviewDetail.ForcePublishAfterStaleHeadCommand}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.PublishAnyway}" FontSize="11.5" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <TextBox Text="{Binding ReviewDetail.TriageSummary, Mode=TwoWay}"
+                                     AcceptsReturn="True" MinHeight="56" MaxHeight="110" TextWrapping="Wrap"
+                                     IsReadOnly="{Binding !ReviewDetail.CanEditSelectedRound}"
+                                     PlaceholderText="{DynamicResource Loc.Reviews.ReviewSummaryPlaceholder}" />
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Classes="verdictChip" Classes.selected="{Binding ReviewDetail.IsVerdictComment}"
+                                            Command="{Binding ReviewDetail.SelectVerdictCommand}"
+                                            CommandParameter="{x:Static dto:ReviewVerdict.Comment}"
+                                            IsEnabled="{Binding ReviewDetail.CanEditSelectedRound}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.VerdictComment}" FontSize="12" />
+                                    </Button>
+                                    <Button Classes="verdictChip" Classes.selected="{Binding ReviewDetail.IsVerdictRequestChanges}"
+                                            Command="{Binding ReviewDetail.SelectVerdictCommand}"
+                                            CommandParameter="{x:Static dto:ReviewVerdict.RequestChanges}"
+                                            IsEnabled="{Binding ReviewDetail.CanEditSelectedRound}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.VerdictRequestChanges}" FontSize="12" />
+                                    </Button>
+                                    <Button Classes="verdictChip" Classes.selected="{Binding ReviewDetail.IsVerdictApprove}"
+                                            Command="{Binding ReviewDetail.SelectVerdictCommand}"
+                                            CommandParameter="{x:Static dto:ReviewVerdict.Approve}"
+                                            IsEnabled="{Binding ReviewDetail.CanEditSelectedRound}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.VerdictApprove}" FontSize="12" />
+                                    </Button>
+                                    <TextBlock Text="{Binding ReviewDetail.PublishSelectionSummary}" Classes="muted"
+                                               FontSize="11.5" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="breadcrumb" Padding="10,5"
+                                            Command="{Binding ReviewDetail.SaveTriageCommand}"
+                                            IsEnabled="{Binding ReviewDetail.CanEditSelectedRound}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.SaveTriage}" FontSize="12" />
+                                    </Button>
+                                    <Button x:Name="PublishReviewButton" Classes="Accent" Padding="12,5"
+                                            Command="{Binding ReviewDetail.PublishReviewCommand}"
+                                            IsEnabled="{Binding ReviewDetail.CanPublishSelectedRound}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Reviews.HistoricalRoundReadOnly}">
+                                        <TextBlock Text="{DynamicResource Loc.Reviews.PublishReview}" FontSize="12" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Controls.SearchFilterComposer">
+    <Border Classes="composer">
+        <StackPanel Spacing="5">
+            <ContentPresenter x:Name="QueryHost" />
+            <ContentPresenter x:Name="SuggestionsHost" IsVisible="False" />
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                <ContentPresenter x:Name="FilterActionsHost" VerticalAlignment="Center" />
+                <Button x:Name="ClearButton" Grid.Column="1" Classes="breadcrumb clearAction"
+                        VerticalAlignment="Center" IsVisible="False" Click="ClearButtonClicked">
+                    <icons:MaterialIcon Kind="Close" Width="17" Height="17" />
+                </Button>
+                <ContentPresenter x:Name="TrailingActionsHost" Grid.Column="2" VerticalAlignment="Center" IsVisible="False" />
+            </Grid>
+        </StackPanel>
+    </Border>
+</UserControl>

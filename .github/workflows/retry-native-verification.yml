@@ -1,0 +1,78 @@
+name: Retry unscheduled native verification
+
+on:
+  workflow_run:
+    workflows: [Build and test]
+    types: [completed]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+concurrency:
+  group: retry-native-verification-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      ${{ github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
+          github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-latest
+    steps:
+      # This workflow executes only trusted API queries, without accessing PR code or artifacts.
+      - name: Retry native jobs that timed out waiting for a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")"
+          if ! jq -e --argjson attempt "$RUN_ATTEMPT" --arg sha "$HEAD_SHA" \
+            '.status == "completed" and .run_attempt == $attempt and .head_sha == $sha' <<< "$run" >/dev/null; then
+            exit 0
+          fi
+
+          jobs="$(gh api --paginate --slurp "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100")"
+          if ! jq -e '
+            [.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] |
+            length > 0 and all(.[];
+              (.name | startswith("verify (")) and .conclusion == "cancelled" and
+              (.runner_name // "") == "" and (.steps | length) == 0 and
+              ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) >= 840)
+          ' <<< "$jobs" >/dev/null; then
+            echo 'No unscheduled native verification jobs eligible for automatic retry.'
+            exit 0
+          fi
+
+          current=false
+          for number in $(jq -r '.workflow_run.pull_requests[]?.number' "$GITHUB_EVENT_PATH"); do
+            pr="$(gh api "repos/$GH_REPO/pulls/$number")"
+            if jq -e --arg sha "$HEAD_SHA" '.state == "open" and .head.sha == $sha' <<< "$pr" >/dev/null; then
+              current=true
+              break
+            fi
+          done
+          if [[ "$current" != true ]]; then
+            echo 'The pull request has moved on from this revision.'
+            exit 0
+          fi
+
+          if gh run rerun "$RUN_ID" --repo "$GH_REPO" --failed; then
+            exit 0
+          fi
+
+          run="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")"
+          if jq -e --argjson attempt "$RUN_ATTEMPT" '.run_attempt != $attempt or .status != "completed"' \
+            <<< "$run" >/dev/null; then
+            echo 'Another retry is already in progress.'
+            exit 0
+          fi
+          exit 1

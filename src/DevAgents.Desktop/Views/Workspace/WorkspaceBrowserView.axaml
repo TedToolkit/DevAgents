@@ -1,0 +1,1248 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DevAgents.Desktop.ViewModels"
+             xmlns:views="using:DevAgents.Desktop.Views"
+             xmlns:models="using:DevAgents.Desktop.Models"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.WorkspaceBrowserView" x:DataType="vm:WorkspaceBrowserViewModel">
+    <UserControl.Resources>
+        <services:TaskPresentationConverter x:Key="TaskPresentation" />
+        <services:TaskDisplayStatusConverter x:Key="TaskDisplayStatus" />
+        <services:IssueReferenceConverter x:Key="IssueReference" />
+        <services:IssueLabelBrushConverter x:Key="IssueLabelBrush" />
+        <services:RowCheckedConverter x:Key="RowChecked" />
+        <services:IssuePreparingConverter x:Key="IssuePreparing" />
+        <services:IssueIndentConverter x:Key="IssueIndent" />
+        <services:IssueDividerConverter x:Key="IssueDivider" />
+        <services:ListDividerConverter x:Key="ListDivider" />
+        <services:IssueAccountAvatarConverter x:Key="IssueAccountAvatar" />
+        <services:IssueProjectConverter x:Key="IssueProject" />
+        <services:ConnectionOverrideChoiceConverter x:Key="ConnectionOverrideChoice" />
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="Border.tabCount">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="MinWidth" Value="20" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.tabCount TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+    <Panel>
+    <Grid x:Name="ProjectOverview" IsVisible="{Binding ShowProjectOverview}" RowDefinitions="Auto,*" RowSpacing="12" Margin="20,20,20,15">
+        <StackPanel Spacing="4" IsVisible="{Binding ShowScopeHeader}">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Grid x:Name="ScopeHeaderLogo" Width="32" Height="32" VerticalAlignment="Center">
+                        <controls:DevAgentsLogo Width="{Binding #ScopeHeaderLogo.Width}" Height="{Binding #ScopeHeaderLogo.Height}"
+                                                IsVisible="{Binding IsAtRoot}" />
+                        <icons:MaterialIcon Kind="FolderOutline" Width="{Binding #ScopeHeaderLogo.Width}" Height="{Binding #ScopeHeaderLogo.Height}"
+                                            Foreground="{DynamicResource IconCategoryWorkspaceBrush}">
+                            <icons:MaterialIcon.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="!IsAtRoot" />
+                                    <Binding Path="IsAggregateScope" />
+                                    <Binding Path="!HasSelectedGroup" />
+                                </MultiBinding>
+                            </icons:MaterialIcon.IsVisible>
+                        </icons:MaterialIcon>
+                        <Border CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasSelectedGroup}">
+                            <Panel>
+                                <icons:MaterialIcon Kind="{Binding SelectedGroup.Icon}" Width="{Binding #ScopeHeaderLogo.Width}"
+                                                    Height="{Binding #ScopeHeaderLogo.Height}"
+                                                    Foreground="{DynamicResource IconCategoryGitBrush}"
+                                                    IsVisible="{Binding SelectedGroup.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image Source="{Binding SelectedGroup.Avatar}" Stretch="UniformToFill" />
+                            </Panel>
+                        </Border>
+                        <Border CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasSelection}">
+                            <Panel>
+                                <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="{Binding #ScopeHeaderLogo.Width}"
+                                                    Height="{Binding #ScopeHeaderLogo.Height}"
+                                                    Foreground="{DynamicResource IconCategoryCodeBrush}"
+                                                    IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNull}}"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Image x:Name="ProjectAvatarImage" Source="{Binding SelectedEntry.Avatar}" Stretch="UniformToFill"
+                                       IsVisible="{Binding SelectedEntry.Avatar, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            </Panel>
+                        </Border>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                        <TextBlock x:Name="ScopeHeaderTitle" Text="{Binding ScopeTitle}" FontSize="24" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <views:ScopeDiagnosticsButton x:Name="ProjectDiagnosticsIndicator" VerticalAlignment="Top" />
+                    </StackPanel>
+                    <Grid Width="30" Height="30" VerticalAlignment="Center" IsVisible="{Binding HasProject}">
+                        <Panel IsVisible="{Binding !IsLoading}">
+                            <Button x:Name="ProjectRefreshButton" Classes="breadcrumb" Command="{Binding RefreshCommand}" IsVisible="{Binding HasProject}"
+                                    IsEnabled="{Binding IsProjectReadyForActions}" ToolTip.Tip="{Binding ProjectRefreshTooltip}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.ProjectLoading}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="5">
+                                <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                            </Button>
+                        </Panel>
+                        <suki:CircleProgressBar x:Name="ProjectLoadingIndicator" Width="18" Height="18" StrokeWidth="2.5"
+                                                IsIndeterminate="{Binding IsLoading}" IsVisible="{Binding IsLoading}"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="ProjectConnectionPicker" IsVisible="{Binding HasConnectionScope}" IsEnabled="{Binding CanChangeScopeSettings}"
+                        Padding="8,5" ToolTip.Tip="{DynamicResource Loc.ProjectSettings.Connection}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <views:ConnectionAvatarView Width="22" Height="22" ShowStatus="True" DataContext="{Binding HeaderConnection}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" Classes="muted" IsVisible="{Binding IsConnectionInherited}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding HeaderConnection.DisplayName}" MaxWidth="140" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding HeaderConnection, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource Loc.Workspace.SelectConnection}" IsVisible="{Binding ShowConnectionPrompt}" VerticalAlignment="Center" />
+                        <icons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <controls:WorkspaceFlyout Placement="Bottom">
+                            <Border>
+                                <StackPanel Width="330" Spacing="10">
+                                    <Button x:Name="InheritedConnectionOption" Classes="nav" Classes.active="{Binding IsConnectionInherited}"
+                                            Click="InheritHeaderConnection" IsVisible="{Binding CanInheritScopeConnection}"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="5">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <icons:MaterialIcon Kind="LinkVariant" Width="19" Height="19" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Spacing="3">
+                                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.Inherited}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding InheritedConnection.DisplayName}" Classes="muted"
+                                                           IsVisible="{Binding InheritedConnection, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                            </StackPanel>
+                                            <icons:MaterialIcon Grid.Column="2" Kind="CheckCircleOutline" Width="18" Height="18"
+                                                                IsVisible="{Binding IsConnectionInherited}" Foreground="{DynamicResource LinkBrush}" />
+                                        </Grid>
+                                    </Button>
+                                    <TextBox Text="{Binding ProjectConnectionSearch}" PlaceholderText="{DynamicResource Loc.Connection.Search}" />
+                                    <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding FilteredProjectConnections}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="dto:ConnectionObservation">
+                                                    <Button Classes="nav" Click="ChooseHeaderConnection" HorizontalContentAlignment="Stretch" Padding="5">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <views:ConnectionAccountView ShowProviderDetails="False" />
+                                                            <icons:MaterialIcon Grid.Column="1" Kind="CheckCircleOutline" Width="18" Height="18"
+                                                                                VerticalAlignment="Center" Foreground="{DynamicResource LinkBrush}">
+                                                                <icons:MaterialIcon.IsVisible>
+                                                                    <MultiBinding Converter="{StaticResource ConnectionOverrideChoice}">
+                                                                        <Binding Path="." />
+                                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsConnectionInherited" />
+                                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).HeaderConnection" />
+                                                                    </MultiBinding>
+                                                                </icons:MaterialIcon.IsVisible>
+                                                            </icons:MaterialIcon>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <Button Classes="breadcrumb" Click="AddHeaderConnection" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <icons:MaterialIcon Kind="Plus" Width="18" Height="18" />
+                                            <TextBlock Text="{DynamicResource Loc.Connection.New}" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </controls:WorkspaceFlyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Grid.Column="2" x:Name="OpenProjectRepositoryButton" Click="OpenProjectRepository" IsVisible="{Binding SelectedRepositoryUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        IsEnabled="{Binding SelectedRepositoryUrl, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.Repository}"
+                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoRepositoryUrl}"
+                        AutomationProperties.Name="{DynamicResource Loc.Menu.Repository}" Padding="8">
+                    <icons:MaterialIcon Kind="{Binding ScopeRepositoryIcon}" Width="18" Height="18"
+                                        Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                </Button>
+                <Button Grid.Column="3" x:Name="OpenProjectFolderButton" Click="OpenProjectFolder" IsVisible="{Binding HasSelection}"
+                        ToolTip.Tip="{DynamicResource Loc.Menu.OpenFolder}" AutomationProperties.Name="{DynamicResource Loc.Menu.OpenFolder}" Padding="8">
+                    <icons:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18"
+                                        Foreground="{DynamicResource IconCategoryWorkspaceBrush}" />
+                </Button>
+            </Grid>
+            <TextBlock x:Name="ProjectDescriptionText" Text="{Binding SelectedEntry.Description}" Margin="0,7,0,0" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding SelectedEntry.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <Border x:Name="ProjectLinkPanel" Classes="panel" MaxWidth="490" Padding="24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasUnlinkedProject}"
+                    IsEnabled="{Binding !IsBusy}">
+                <StackPanel Spacing="14">
+                    <icons:MaterialIcon Kind="SourceRepository" Width="32" Height="32" Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                    <TextBlock Text="{DynamicResource Loc.Workspace.ConnectRepositoryTitle}" FontSize="22" FontWeight="SemiBold" />
+                    <StackPanel Spacing="10" IsVisible="{Binding NeedsRemoteSetup}">
+                        <TextBlock Text="{DynamicResource Loc.Workspace.RemoteSetupHint}" Classes="muted" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding RemoteProviders}" SelectedItem="{Binding RemoteProvider}" HorizontalAlignment="Stretch" />
+                        <TextBox Text="{Binding RemoteAddress}" PlaceholderText="{DynamicResource Loc.Workspace.RemoteAddressPlaceholder}" />
+                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding ConfigureRemoteCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                    <StackPanel Spacing="10" IsVisible="{Binding HasConnectableRemote}">
+                        <TextBlock Text="{Binding SelectedRemote.FullName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <ComboBox ItemsSource="{Binding Remotes}" SelectedItem="{Binding SelectedRemote}"
+                                  IsVisible="{Binding NeedsRemoteChoice}" HorizontalAlignment="Stretch" PlaceholderText="{DynamicResource Loc.Workspace.ChooseRemote}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GitRemote"><TextBlock Text="{Binding FullName}" /></DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <ComboBox ItemsSource="{Binding LinkConnections}" SelectedItem="{Binding SelectedConnection}"
+                                      PlaceholderText="{DynamicResource Loc.Workspace.SelectConnection}" HorizontalAlignment="Stretch">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="dto:ConnectionObservation">
+                                        <views:ConnectionAccountView ShowProviderDetails="False" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="1" Content="{DynamicResource Loc.Connection.Manage}" Command="{Binding ManageConnectionsCommand}"
+                                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" />
+                        </Grid>
+                        <Button Classes="primary" Content="{DynamicResource Loc.Common.Connect}" Command="{Binding LinkRepositoryCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" HorizontalAlignment="Stretch" />
+                        <Button Content="{DynamicResource Loc.Workspace.RelinkCheckout}" Command="{Binding RelinkCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" IsVisible="{Binding CanRelink}" />
+                    </StackPanel>
+                    <StackPanel Spacing="8" IsVisible="{Binding HasUnmanagedRemote}">
+                        <ItemsControl ItemsSource="{Binding SelectedEntry.Checkout.Remotes}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:GitRemote">
+                                    <TextBlock Text="{Binding Address}" TextWrapping="Wrap" Classes="muted" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding UnmanagedRemoteMessage}" Classes="muted" TextWrapping="Wrap" />
+                        <Button Content="{DynamicResource Loc.Workspace.RefreshGitRemotes}" Command="{Binding DiscoverCommand}"
+                                services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.WorkspaceBusy}" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TabControl x:Name="ProjectTabs" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsVisible="{Binding HasScopeTabs}"
+                        SelectedIndex="{Binding SelectedProjectTab}">
+                <TabItem IsEnabled="{Binding CanBrowseScope}">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Issues.Tab}" VerticalAlignment="Center" />
+                            <Border Classes="tabCount">
+                                <TextBlock x:Name="IssueTabCount" Text="{Binding OpenIssueCount}" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem.Header>
+                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="9" Margin="0,9,0,0">
+                        <StackPanel>
+                            <views:IssueQueryEditor />
+                            <views:SelectionBar />
+                        </StackPanel>
+                        <Grid Grid.Row="1" x:Name="IssueViewport">
+                        <ScrollViewer x:Name="IssuesScrollViewer"
+                                      AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <controls:ProjectRowList x:Name="IssueList" Tag="{Binding IssueBranches}" ItemsSource="{Binding VisibleIssues}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:ObservedIssue">
+                                    <Grid Background="{DynamicResource SurfaceCanvasBrush}" ColumnDefinitions="Auto,*">
+                                    <controls:RowMetadata x:Name="IssueDepthMarker" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                  Margin="11,0,0,0">
+                                        <controls:RowMetadata.Values>
+                                            <MultiBinding Converter="{StaticResource IssueIndent}">
+                                                <Binding Path="Issue.Url" />
+                                                <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssueBranches" />
+                                            </MultiBinding>
+                                        </controls:RowMetadata.Values>
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <Grid Width="14">
+                                                    <Border x:Name="IssueDepthDot" Width="4" Height="4" CornerRadius="2" RenderTransform="translateX(4px)"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            Background="{DynamicResource TextMutedBrush}" Opacity="0.25"
+                                                            IsVisible="{Binding ., Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                                                    <TextBlock Text="{Binding .}" TextAlignment="Center" FontSize="11"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               IsVisible="{Binding ., Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </controls:RowMetadata>
+                                    <Border Grid.Column="1" x:Name="IssueRowBorder" BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6,0" HorizontalAlignment="Stretch">
+                                    <Border.BorderThickness>
+                                        <MultiBinding Converter="{StaticResource IssueDivider}">
+                                            <Binding Path="." />
+                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleIssues" />
+                                        </MultiBinding>
+                                    </Border.BorderThickness>
+                                    <Grid ColumnDefinitions="28,*" ColumnSpacing="8">
+                                        <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <CheckBox x:Name="IssueSelectionCheckBox" Classes="issueCheck" HorizontalAlignment="Center" Padding="0" MinWidth="0" MinHeight="0"
+                                                      AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                                      Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
+                                                <ToolTip.Tip>
+                                                    <MultiBinding Converter="{StaticResource IssuePreparing}" ConverterParameter="Tooltip">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationDisplayVersion" />
+                                                    </MultiBinding>
+                                                </ToolTip.Tip>
+                                                <CheckBox.IsChecked>
+                                                    <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
+                                                    </MultiBinding>
+                                                </CheckBox.IsChecked>
+                                            </CheckBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="0,6">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <Button x:Name="IssueTitleButton" Classes="issueTitle" Click="OpenIssueTitle" HorizontalAlignment="Stretch"
+                                                    ToolTip.Tip="{Binding Issue.Title}" services:TrimmedTextTooltip.Enabled="True"
+                                                    AutomationProperties.Name="{Binding Issue.Title}">
+                                                <views:MarkdownTitle x:Name="IssueListTitle" Markdown="{Binding Issue.Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                                     services:TrimmedTextTooltip.AutoText="False" />
+                                            </Button>
+                                            <StackPanel Grid.Column="1" x:Name="IssueAnnotationIndicator" Margin="8,0,0,0" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                                        IsVisible="{Binding #IssueAnnotationCount.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                        ToolTip.Tip="{DynamicResource Loc.Issues.Annotations}" AutomationProperties.Name="{DynamicResource Loc.Issues.Annotations}">
+                                                <icons:MaterialIcon Kind="CommentTextOutline" Width="15" Height="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock x:Name="IssueAnnotationCount" Classes="muted" VerticalAlignment="Center">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource IssueReference}" ConverterParameter="AnnotationCount">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).ManagedIssues" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <Button Grid.Column="2" x:Name="PinnedIssueLink" Classes="breadcrumb issueMetadata link" Margin="8,0,0,0" Padding="3,0" FontSize="12"
+                                                    IsVisible="False" Transitions="{x:Null}" Click="OpenIssue" ToolTip.Tip="{Binding Issue.Url}"
+                                                    AutomationProperties.Name="{Binding Issue.Url}" Content="{Binding Issue.Number, StringFormat='\#{0}'}" />
+                                            </Grid>
+                                            <StackPanel x:Name="IssueDetails" ClipToBounds="True">
+                                            <WrapPanel Margin="0,2,0,0" Orientation="Horizontal" ItemSpacing="6" LineSpacing="3">
+                                                <TextBlock x:Name="IssuePreparationLabel" Classes="muted" FontSize="12" VerticalAlignment="Center"
+                                                           MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #IssuePreparationLabel.Text}"
+                                                           IsVisible="{Binding #IssuePreparationLabel.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource IssuePreparing}">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).PreparationDisplayVersion" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                                <Button Classes="breadcrumb issueMetadata link" Padding="3,1" Tag="project" Click="FilterIssueMetadata"
+                                                        IsVisible="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IsAggregateScope}">
+                                                    <Button.CommandParameter>
+                                                        <MultiBinding Converter="{StaticResource IssueProject}">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
+                                                        </MultiBinding>
+                                                    </Button.CommandParameter>
+                                                    <ToolTip.Tip>
+                                                        <MultiBinding Converter="{StaticResource IssueProject}" ConverterParameter="Tooltip">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
+                                                        </MultiBinding>
+                                                    </ToolTip.Tip>
+                                                    <TextBlock x:Name="IssueScopeProjectPath" Foreground="{DynamicResource LinkBrush}">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource IssueProject}" ConverterParameter="Name">
+                                                                <Binding Path="." />
+                                                                <Binding Path="$parent[ItemsControl].DataContext" />
+                                                                <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </Button>
+                                                <TextBlock x:Name="LocalIssueReference" FontWeight="Normal" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" ToolTip.Tip="DevAgents"
+                                                           IsVisible="{Binding #LocalIssueReference.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <TextBlock.Text>
+                                                        <MultiBinding Converter="{StaticResource IssueReference}">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ManagedIssues" />
+                                                        </MultiBinding>
+                                                    </TextBlock.Text>
+                                                </TextBlock>
+                                                <Button x:Name="IssueProviderLink" Classes="breadcrumb issueMetadata link" Padding="3,1"
+                                                        Click="OpenIssue" VerticalAlignment="Center" ToolTip.Tip="{Binding Issue.Url}"
+                                                        AutomationProperties.Name="{Binding Issue.Url}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Width="14" Height="14">
+                                                            <icons:MaterialIcon.Kind>
+                                                                <MultiBinding Converter="{StaticResource IssueProject}" ConverterParameter="Icon">
+                                                                    <Binding Path="." />
+                                                                    <Binding Path="$parent[ItemsControl].DataContext" />
+                                                                    <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
+                                                                </MultiBinding>
+                                                            </icons:MaterialIcon.Kind>
+                                                        </icons:MaterialIcon>
+                                                        <TextBlock Text="{Binding Issue.Number, StringFormat='\#{0}'}" FontSize="12" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="author" CommandParameter="{Binding Issue.Author.Login}"
+                                                        Click="FilterIssueMetadata" IsVisible="{Binding Issue.Author, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel Spacing="3">
+                                                            <TextBlock Text="{DynamicResource Loc.Reviews.Author}" Classes="muted" />
+                                                            <TextBlock Text="{Binding Issue.Author.DisplayName}" IsVisible="{Binding Issue.Author.DisplayName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                            <TextBlock Text="{Binding Issue.Author.Login, StringFormat='@{0}'}" />
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <StackPanel Orientation="Horizontal" Spacing="1" MinHeight="20" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="AccountCircleOutline" Width="15" Height="15" VerticalAlignment="Center" />
+                                                        <Border CornerRadius="10" Width="20" Height="20" ClipToBounds="True"
+                                                                IsVisible="{Binding #IssueAuthorAvatar.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                            <Image x:Name="IssueAuthorAvatar" Stretch="UniformToFill">
+                                                                <Image.Source>
+                                                                    <MultiBinding Converter="{StaticResource IssueAccountAvatar}">
+                                                                        <Binding Path="Issue.Author" />
+                                                                        <Binding Path="." />
+                                                                        <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                                        <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
+                                                                    </MultiBinding>
+                                                                </Image.Source>
+                                                            </Image>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Button>
+                                                <controls:RowMetadata Values="{Binding Issue.Assignees}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="dto:NativeAccount">
+                                                            <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="assignee" CommandParameter="{Binding Login}" Click="FilterIssueMetadata">
+                                                                <ToolTip.Tip>
+                                                                    <StackPanel Spacing="3">
+                                                                        <TextBlock Text="{DynamicResource Loc.ProjectSettings.Assignee}" Classes="muted" />
+                                                                        <TextBlock Text="{Binding DisplayName}" IsVisible="{Binding DisplayName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                        <TextBlock Text="{Binding Login, StringFormat='@{0}'}" />
+                                                                    </StackPanel>
+                                                                </ToolTip.Tip>
+                                                                <StackPanel Orientation="Horizontal" Spacing="1" MinHeight="20" VerticalAlignment="Center">
+                                                                    <icons:MaterialIcon Kind="AccountCheckOutline" Width="15" Height="15" VerticalAlignment="Center" />
+                                                                    <Border CornerRadius="10" Width="20" Height="20" ClipToBounds="True"
+                                                                            IsVisible="{Binding #IssueAssigneeAvatar.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                                        <Image x:Name="IssueAssigneeAvatar" Stretch="UniformToFill">
+                                                                            <Image.Source>
+                                                                                <MultiBinding Converter="{StaticResource IssueAccountAvatar}">
+                                                                                    <Binding Path="." />
+                                                                                    <Binding Path="$parent[ItemsControl].DataContext" />
+                                                                                    <Binding Path="$parent[views:WorkspaceBrowserView].DataContext" />
+                                                                                    <Binding Path="$parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).IssuePresentationRevision" />
+                                                                                </MultiBinding>
+                                                                            </Image.Source>
+                                                                        </Image>
+                                                                    </Border>
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </controls:RowMetadata>
+                                                <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="milestone" CommandParameter="{Binding Issue.Milestone.Title}"
+                                                        Click="FilterIssueMetadata" IsVisible="{Binding Issue.Milestone, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="3">
+                                                        <icons:MaterialIcon Kind="FlagOutline" Width="15" Height="15" />
+                                                        <TextBlock Text="{Binding Issue.Milestone.Title}" FontSize="12" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="breadcrumb issueMetadata" Padding="3,1" Tag="updated" Click="FilterIssueMetadata"
+                                                        CommandParameter="{Binding Issue.UpdatedLocalDateQuery}">
+                                                    <ToolTip.Tip>
+                                                        <StackPanel Spacing="3">
+                                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                <TextBlock Text="{DynamicResource Loc.Issues.Updated}" Classes="muted" />
+                                                                <TextBlock Text="{Binding Issue.UpdatedAtLocal, StringFormat='{}{0:g}'}" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" Spacing="5"
+                                                                        IsVisible="{Binding Issue.CreatedAt, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                                <TextBlock Text="{DynamicResource Loc.Issues.Created}" Classes="muted" />
+                                                                <TextBlock Text="{Binding Issue.CreatedAtLocal, StringFormat='{}{0:g}'}" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </ToolTip.Tip>
+                                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                                        <icons:MaterialIcon Kind="ClockOutline" Width="14" Height="14" />
+                                                        <TextBlock Text="{Binding Issue.UpdatedAtLocal, StringFormat='{}{0:g}'}" FontSize="12" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="breadcrumb issueLabel" Padding="0" Tag="type"
+                                                        CommandParameter="{Binding Issue.IssueType}" Click="FilterIssueMetadata"
+                                                        VerticalAlignment="Center" IsVisible="{Binding Issue.IssueType, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                    <Border x:Name="IssueTypeBadge" Classes="issueBadge" CornerRadius="9" BorderThickness="1"
+                                                            Background="{Binding Issue, Converter={StaticResource IssueLabelBrush}}"
+                                                            BorderBrush="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                                                        <TextBlock Text="{Binding Issue.IssueType}" VerticalAlignment="Center"
+                                                                   Foreground="{Binding Issue, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                    </Border>
+                                                </Button>
+                                                <controls:RowMetadata Values="{Binding Issue.Labels}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="dto:NativeLabel">
+                                                            <Button Classes="breadcrumb issueLabel" Padding="0" Tag="label" CommandParameter="{Binding Name}" Click="FilterIssueMetadata">
+                                                                <Border x:Name="IssueLabelBadge" Classes="issueBadge" CornerRadius="9" BorderThickness="1"
+                                                                        Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}"
+                                                                        BorderBrush="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Border}">
+                                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                                                               Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                                </Border>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </controls:RowMetadata>
+                                                <controls:RowMetadata Values="{Binding Issue.Fields}" IsVisible="{Binding Issue.HasFields}" VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="3" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="dto:NativeIssueField">
+                                                            <Button Classes="breadcrumb issueLabel" Padding="0" Tag="{Binding Name, StringFormat='field.{0}'}"
+                                                                CommandParameter="{Binding Value}" Click="FilterIssueMetadata" ToolTip.Tip="{Binding Value}"
+                                                                services:TrimmedTextTooltip.Enabled="True">
+                                                                <Border x:Name="IssueFieldBadge" Classes="issueBadge" CornerRadius="4" BorderThickness="1"
+                                                                        Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderOutlineBrush}" Padding="0">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Border Background="{DynamicResource SurfaceInsetBrush}" Padding="5,0" CornerRadius="3,0,0,3"
+                                                                                BorderThickness="0,0,1,0" BorderBrush="{DynamicResource BorderOutlineBrush}">
+                                                                            <TextBlock Text="{Binding Name}" FontWeight="Normal" MaxWidth="100" TextTrimming="CharacterEllipsis"
+                                                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                                        </Border>
+                                                                        <Border x:Name="IssueFieldValue" Padding="6,0" CornerRadius="0,3,3,0"
+                                                                                Background="{Binding Color, Converter={StaticResource IssueLabelBrush}}">
+                                                                            <TextBlock Text="{Binding Value}" MaxWidth="145" TextTrimming="CharacterEllipsis"
+                                                                                       Foreground="{Binding Color, Converter={StaticResource IssueLabelBrush}, ConverterParameter=Foreground}" />
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </controls:RowMetadata>
+                                            </WrapPanel>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                    </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </controls:ProjectRowList>
+                        </ScrollViewer>
+                        <controls:ProjectRowList x:Name="StickyIssueRows" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                      Width="{Binding #IssueList.Bounds.Width}" ClipToBounds="True"
+                                      ItemTemplate="{Binding #IssueList.ItemTemplate}" />
+                        </Grid>
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" MinHeight="36">
+                            <TextBlock Text="{Binding IssueStatus}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       IsVisible="{Binding IssueStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       ToolTip.Tip="{Binding IssueStatus}" services:TrimmedTextTooltip.Enabled="True" />
+                            <TextBlock Grid.Column="1" Text="{Binding PreparationSelectionText}" Classes="muted" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="2" x:Name="PrepareGranularitySelector" Classes="actionBar"
+                                      ItemsSource="{Binding PreparationGranularityOptions}"
+                                      SelectedIndex="{Binding PreparationGranularityIndex, Mode=TwoWay}"
+                                      ToolTip.Tip="{DynamicResource Loc.Tasks.GranularityTooltip}"
+                                      VerticalAlignment="Bottom" MinWidth="128" />
+                            <controls:ChoiceSplitButton Grid.Column="3" x:Name="PrepareMenuButton" Classes="primary actionBar" IsEnabled="{Binding CanPrepareIssues}"
+                                                        Choices="{Binding PreparationChoices}" SelectedValue="{Binding QueuePreparedTasks, Mode=TwoWay}"
+                                                        Command="{Binding PrepareCurrentActionCommand}"
+                                                        ToolTip.Tip="{Binding PrepareButtonTooltip}" ToolTip.ShowOnDisabled="True"
+                                                        VerticalAlignment="Bottom" />
+                        </Grid>
+                    </Grid>
+                </TabItem>
+                <TabItem IsEnabled="{Binding CanBrowseScope}">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Nav.Tasks}" VerticalAlignment="Center" />
+                            <Border Classes="tabCount">
+                                <TextBlock x:Name="TaskTabCount" Text="{Binding TaskSummary.ActiveTotal}" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem.Header>
+                    <Grid RowDefinitions="Auto,*" RowSpacing="9" Margin="0,9,0,0">
+                        <StackPanel>
+                        <controls:SearchFilterComposer ClearButtonName="ClearTaskSearchButton"
+                                                       HasClearableQuery="{Binding HasTaskSearch}"
+                                                       ClearCommand="{Binding ClearTaskSearchCommand}"
+                                                       ClearToolTip="{DynamicResource Loc.Issues.ClearSearch}"
+                                                       ClearAutomationName="{DynamicResource Loc.Issues.ClearSearch}">
+                            <controls:SearchFilterComposer.QueryContent>
+                                <controls:QueryFlowPanel MinHeight="38">
+                                    <Button Classes="queryChip" Margin="0,0,5,0"
+                                            Command="{Binding TaskFilter.ClearStatusCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                                            IsVisible="{Binding TaskFilter.HasStatus}"
+                                            Content="{Binding TaskFilter.StatusLabel}" ContentTemplate="{StaticResource StatusFilterChipTemplate}" />
+                                    <Button x:Name="ArchiveFilterChip" Classes="queryChip" Margin="0,0,5,0"
+                                            Command="{Binding TaskFilter.ClearArchiveCommand}" ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                                            IsVisible="{Binding TaskFilter.ShowArchive}"
+                                            Content="{Binding TaskFilter.ArchiveLabel}" ContentTemplate="{StaticResource StatusFilterChipTemplate}" />
+                                    <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding FilterTaskBranchCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                                            CommandParameter="{Binding TaskBranchFilter}" IsVisible="{Binding TaskBranchFilter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.Branch}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding TaskBranchFilter}" FontSize="12" MaxWidth="180" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="queryChip" Margin="0,0,5,0" Command="{Binding FilterTaskProjectCommand}"
+                                            ToolTip.Tip="{DynamicResource Loc.Issues.RemoveFilter}"
+                                            CommandParameter="{Binding TaskProjectFilter}" IsVisible="{Binding TaskProjectFilter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <TextBlock Text="{DynamicResource Loc.Chat.ProjectScope}" Foreground="{DynamicResource LinkBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding TaskProjectFilter}" FontSize="12" MaxWidth="180" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <icons:MaterialIcon Kind="Close" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBox x:Name="TaskSearchBox" Classes="composerInput" Margin="0" Padding="3,6" Text="{Binding TaskSearch}"
+                                             PlaceholderText="{DynamicResource Loc.Tasks.SearchPlaceholder}" MinWidth="105" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </controls:QueryFlowPanel>
+                            </controls:SearchFilterComposer.QueryContent>
+                            <controls:SearchFilterComposer.FilterActions>
+                                <WrapPanel ItemSpacing="7" LineSpacing="4" VerticalAlignment="Center">
+                                    <Button x:Name="TaskStatusFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.Status}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <icons:MaterialIcon Kind="CircleOutline" Width="17" Height="17" />
+                                            <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
+                                        </StackPanel>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.AllActive}" Command="{Binding TaskFilter.SelectArchiveCommand}" CommandParameter="{x:Static models:ArchiveFilter.Active}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="FilterOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Archived}" Command="{Binding TaskFilter.SelectArchiveCommand}" CommandParameter="{x:Static models:ArchiveFilter.Archived}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ArchiveOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.AllStatuses}" Command="{Binding TaskFilter.SelectArchiveCommand}" CommandParameter="{x:Static models:ArchiveFilter.All}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ViewListOutline" Width="16" Height="16" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <Separator />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.WaitingForHuman}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.NeedsInput}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="AccountAlertOutline" Width="16" Height="16" Foreground="{DynamicResource StatusWarningBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.NeedsConfirmation}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.NeedsConfirmation}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ClipboardAlertOutline" Width="16" Height="16" Foreground="{DynamicResource StatusWarningBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Failed}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Failed}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="AlertCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusDangerBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Blocked}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Blocked}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="LockOutline" Width="16" Height="16" Foreground="{DynamicResource StatusDangerBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Common.Running}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Running}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="PlayCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusSuccessBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.QueuedStatus}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Queued}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="ClockOutline" Width="16" Height="16" Foreground="{DynamicResource StatusInfoBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Backlog}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Backlog}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="CircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Paused}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Paused}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="PauseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <Separator />
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Done}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Done}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusSuccessBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                                <MenuItem Header="{DynamicResource Loc.Tasks.Cancelled}" Command="{Binding TaskFilter.ToggleStatusCommand}" CommandParameter="{x:Static dto:TaskDisplayStatus.Cancelled}">
+                                                    <MenuItem.Icon><icons:MaterialIcon Kind="CloseCircleOutline" Width="16" Height="16" Foreground="{DynamicResource StatusNeutralBrush}" /></MenuItem.Icon>
+                                                </MenuItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button x:Name="TaskProjectFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
+                                            Click="OpenTaskProjectFilter" IsVisible="{Binding IsAggregateScope}" ToolTip.Tip="{DynamicResource Loc.Chat.ProjectScope}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <icons:MaterialIcon Kind="SourceRepository" Width="17" Height="17"
+                                                                Foreground="{DynamicResource IconCategoryCodeBrush}" />
+                                            <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="TaskBranchFilterButton" Classes="breadcrumb" HorizontalAlignment="Left" Margin="0" Padding="3,2"
+                                            Click="OpenTaskBranchFilter" ToolTip.Tip="{DynamicResource Loc.Tasks.Branch}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <icons:MaterialIcon Kind="SourceBranch" Width="17" Height="17"
+                                                                Foreground="{DynamicResource IconCategoryGitBrush}" />
+                                            <icons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </controls:SearchFilterComposer.FilterActions>
+                            <controls:SearchFilterComposer.TrailingActions>
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <Button x:Name="TaskStatusFlowButton" Classes="breadcrumb" Padding="5,3" VerticalAlignment="Center"
+                                            ToolTip.Tip="{DynamicResource Loc.Tasks.StatusFlow}" AutomationProperties.Name="{DynamicResource Loc.Tasks.StatusFlow}">
+                                        <icons:MaterialIcon Kind="StateMachine" Width="16" Height="16"
+                                                            Foreground="{DynamicResource IconCategoryAiBrush}" />
+                                        <Button.Flyout>
+                                            <controls:WorkspaceFlyout Placement="BottomEdgeAlignedRight" IsCompact="True">
+                                                <views:TaskStatusDiagramView StatusCounts="{Binding TaskSummary.All}" />
+                                            </controls:WorkspaceFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button x:Name="NewTaskButton" Classes="breadcrumb" Padding="7,3" VerticalAlignment="Center"
+                                            Command="{Binding CreateManualTaskCommand}"
+                                            IsVisible="{Binding ShowNewTaskButton}"
+                                            IsEnabled="{Binding CanCreateManualTask}"
+                                            ToolTip.Tip="{Binding CreateManualTaskTooltip}" ToolTip.ShowOnDisabled="True">
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <icons:MaterialIcon Kind="Plus" Width="15" Height="15" />
+                                            <TextBlock Text="{DynamicResource Loc.Tasks.NewTask}" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Border Classes="viewToggleGroup" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="1">
+                                            <Button x:Name="TaskListViewButton" Classes="viewOption" Classes.active="{Binding !ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
+                                                    Command="{Binding ShowTaskListCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="ViewListOutline" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.List}" FontSize="12" /></StackPanel>
+                                            </Button>
+                                            <Button x:Name="TaskCanvasViewButton" Classes="viewOption" Classes.active="{Binding ShowTaskCanvas}" Padding="6,2" CornerRadius="5"
+                                                    Command="{Binding ShowTaskDependenciesCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5"><icons:MaterialIcon Kind="SourceMerge" Width="15" Height="15" /><TextBlock Text="{DynamicResource Loc.Tasks.Canvas}" FontSize="12" /></StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </controls:SearchFilterComposer.TrailingActions>
+                        </controls:SearchFilterComposer>
+                        <views:SelectionBar IsVisible="{Binding !ShowTaskCanvas}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" IsVisible="{Binding !ShowTaskCanvas}">
+                        <ScrollViewer x:Name="AggregateTasksScrollViewer" IsVisible="{Binding IsAggregateScope}"
+                                      AllowAutoHide="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <controls:ProjectRowList ItemsSource="{Binding VisibleAggregateTasks}"
+                                                     Classes="recyclingRows" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:AggregateTaskItem">
+                                        <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6">
+                                            <Border.BorderThickness>
+                                                <MultiBinding Converter="{StaticResource ListDivider}">
+                                                    <Binding Path="." />
+                                                    <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleAggregateTasks" />
+                                                </MultiBinding>
+                                            </Border.BorderThickness>
+                                            <Grid ColumnDefinitions="28,28,*" ColumnSpacing="8">
+                                                <CheckBox Classes="issueCheck" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Padding="0" MinWidth="0" MinHeight="0" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                                          Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
+                                                    <CheckBox.IsChecked>
+                                                        <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
+                                                            <Binding Path="." />
+                                                            <Binding Path="$parent[ItemsControl].DataContext" />
+                                                            <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
+                                                        </MultiBinding>
+                                                    </CheckBox.IsChecked>
+                                                </CheckBox>
+                                                <icons:MaterialIcon Grid.Column="1" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                                                    Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
+                                                                    ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
+                                                                    Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <views:TaskListRow Grid.Column="2" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}"
+                                                    Task="{Binding Task}" Project="{Binding .}" OpenCommand="{Binding Open}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </controls:ProjectRowList>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="ProjectTasksScrollViewer" IsVisible="{Binding HasProject}"
+                                      AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <controls:ProjectRowList x:Name="TaskList" ItemsSource="{Binding VisibleProjectTasks}"
+                                                 Classes="recyclingRows" ItemsPanel="{x:Static controls:ProjectRowList.RecyclingPanel}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="dto:TaskOverview">
+                                    <Border BorderBrush="{DynamicResource BorderDividerBrush}" Padding="6">
+                                        <Border.BorderThickness>
+                                            <MultiBinding Converter="{StaticResource ListDivider}">
+                                                <Binding Path="." />
+                                                <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).VisibleProjectTasks" />
+                                            </MultiBinding>
+                                        </Border.BorderThickness>
+                                        <Grid ColumnDefinitions="28,28,*" ColumnSpacing="8">
+                                            <CheckBox Classes="issueCheck" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Padding="0" MinWidth="0" MinHeight="0" AutomationProperties.Name="{DynamicResource Loc.Selection.SelectRow}"
+                                                      Command="{Binding $parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).ToggleRowCommand}" CommandParameter="{Binding .}">
+                                                <CheckBox.IsChecked>
+                                                    <MultiBinding Converter="{StaticResource RowChecked}" Mode="OneWay">
+                                                        <Binding Path="." />
+                                                        <Binding Path="$parent[ItemsControl].DataContext" />
+                                                        <Binding Path="$parent[ItemsControl].((vm:WorkspaceBrowserViewModel)DataContext).SelectionRevision" />
+                                                    </MultiBinding>
+                                                </CheckBox.IsChecked>
+                                            </CheckBox>
+                                            <icons:MaterialIcon Grid.Column="1" x:Name="TaskRowStatusIcon" Kind="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Icon}"
+                                                                Foreground="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Brush}"
+                                                                ToolTip.Tip="{Binding ., Converter={StaticResource TaskDisplayStatus}, ConverterParameter=Tooltip}"
+                                                                Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <views:TaskListRow Grid.Column="2" Browser="{Binding $parent[views:WorkspaceBrowserView].DataContext}" Task="{Binding Task}"
+                                                OpenCommand="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).OpenTaskDetailCommand}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </controls:ProjectRowList>
+                        </ScrollViewer>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="IsAggregateScope" />
+                                    <Binding Path="!HasVisibleAggregateTasks" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+                        <TextBlock Text="{DynamicResource Loc.Tasks.NoTasks}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="HasProject" />
+                                    <Binding Path="!HasVisibleProjectTasks" />
+                                </MultiBinding>
+                            </TextBlock.IsVisible>
+                        </TextBlock>
+                        </Grid>
+                        <views:TaskDependencyCanvas Grid.Row="1" IsVisible="{Binding ShowTaskCanvas}" />
+                    </Grid>
+                </TabItem>
+                <TabItem IsEnabled="{Binding CanBrowseScope}">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <TextBlock Text="{DynamicResource Loc.Nav.Reviews}" VerticalAlignment="Center" />
+                            <Border Classes="tabCount">
+                                <TextBlock x:Name="ReviewTabCount" Text="{Binding OpenReviewCount}" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem.Header>
+                    <views:ProjectReviewsView />
+                </TabItem>
+                <TabItem Header="{DynamicResource Loc.ProjectSettings.Tab}">
+                    <ScrollViewer>
+                        <StackPanel Spacing="10" Margin="0,12">
+                            <views:InheritedSettingRow x:Name="IntervalInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.IssueRefreshInterval}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.IssueRefreshIntervalDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritInterval, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="IntervalInput" Text="{Binding Interval, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditScopeInterval}"
+                                             IsReadOnly="{Binding !CanEditScopeInterval}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultIssueQueryInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.DefaultIssueQuery}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultIssueQueryDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritDefaultIssueQuery, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="DefaultIssueQueryAssignedToMeCheckBox"
+                                              IsChecked="{Binding DefaultIssueQueryAssignedToMe, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDefaultIssueQuery}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DefaultIssueQuery}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultReviewQueryInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.DefaultReviewQuery}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultReviewQueryDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritDefaultReviewQuery, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="DefaultReviewQueryReviewerIsMeCheckBox"
+                                              IsChecked="{Binding DefaultReviewQueryReviewerIsMe, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDefaultReviewQuery}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DefaultReviewQuery}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultDeliveryModeInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.DefaultDeliveryMode}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DefaultDeliveryModeDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritDefaultDeliveryMode, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="DefaultDeliveryModeSelector" ItemsSource="{Binding DefaultDeliveryModeOptions}"
+                                              SelectedIndex="{Binding DefaultDeliveryModeIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDefaultDeliveryMode}" HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="RequireDeliveryApprovalInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.RequireDeliveryApproval}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.RequireDeliveryApprovalDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritRequireDeliveryApproval, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="RequireDeliveryApprovalCheckBox"
+                                              IsChecked="{Binding RequireDeliveryApproval, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditRequireDeliveryApproval}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.RequireDeliveryApproval}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeleteRemoteBranchAfterMergeInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMergeDescription}"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeleteRemoteBranchAfterMerge, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <CheckBox x:Name="DeleteRemoteBranchAfterMergeCheckBox"
+                                              IsChecked="{Binding DeleteRemoteBranchAfterMerge, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDeleteRemoteBranchAfterMerge}"
+                                              HorizontalAlignment="Right"
+                                              AutomationProperties.Name="{DynamicResource Loc.ProjectSettings.DeleteRemoteBranchAfterMerge}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DefaultDeliveryDetailLevelInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryDetailLevel}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryDetailLevelDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDefaultDeliveryDetailLevel, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="DefaultDeliveryDetailLevelSelector"
+                                              ItemsSource="{Binding DefaultDeliveryDetailLevelOptions}"
+                                              SelectedIndex="{Binding DefaultDeliveryDetailLevelIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDefaultDeliveryDetailLevel}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeliveryArtifactRetentionHoursInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryRetentionHours}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryRetentionHoursDescription}"
+                                                       EditorWidth="120"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeliveryArtifactRetentionHours, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="DeliveryArtifactRetentionHoursInput"
+                                             Text="{Binding DeliveryArtifactRetentionHours, UpdateSourceTrigger=LostFocus}"
+                                             IsEnabled="{Binding CanEditDeliveryArtifactRetentionHours}"
+                                             HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeliveryReviewCleanupActionInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryReviewCleanupAction}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryReviewCleanupActionDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeliveryReviewCleanupAction, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="DeliveryReviewCleanupActionSelector"
+                                              ItemsSource="{Binding DeliveryReviewCleanupActionOptions}"
+                                              SelectedIndex="{Binding DeliveryReviewCleanupActionIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditDeliveryReviewCleanupAction}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeliveryArtifactQuotaMegabytesInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeliveryQuotaMegabytes}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeliveryQuotaMegabytesDescription}"
+                                                       EditorWidth="120"
+                                                       CanInherit="{Binding CanInheritScopeSettings}"
+                                                       IsInherited="{Binding InheritDeliveryArtifactQuotaMegabytes, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <TextBox x:Name="DeliveryArtifactQuotaMegabytesInput"
+                                             Text="{Binding DeliveryArtifactQuotaMegabytes, UpdateSourceTrigger=LostFocus}"
+                                             IsEnabled="{Binding CanEditDeliveryArtifactQuotaMegabytes}"
+                                             HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="OutputLanguageInheritanceMode" Label="{DynamicResource Loc.ProjectSettings.OutputLanguage}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.OutputLanguageDescription}"
+                                                       EditorWidth="230"
+                                                       CanInherit="{Binding CanInheritScopeSettings}" IsInherited="{Binding InheritOutputLanguage, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="OutputLanguageSelector" ItemsSource="{Binding OutputLanguageOptions}"
+                                              SelectedIndex="{Binding OutputLanguageIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditOutputLanguage}" HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ProjectNotificationInheritanceMode"
+                                                       Label="{DynamicResource Loc.Notifications.ProjectOverride}"
+                                                       Description="{DynamicResource Loc.Notifications.ProjectOverrideDescription}"
+                                                       EditorWidth="230"
+                                                       IsVisible="{Binding ShowProjectNotificationOverride}"
+                                                       CanInherit="True"
+                                                       IsInherited="{Binding InheritProjectNotificationOverride, Mode=TwoWay}"
+                                                       IsEnabled="{Binding CanChangeScopeSettings}">
+                                <views:InheritedSettingRow.Editor>
+                                    <ComboBox x:Name="ProjectNotificationOverrideSelector"
+                                              ItemsSource="{Binding ProjectNotificationOverrideOptions}"
+                                              SelectedIndex="{Binding ProjectNotificationOverrideIndex, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanEditProjectNotificationOverride}"
+                                              HorizontalAlignment="Stretch" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <StackPanel Spacing="4" Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSection}" Classes="section" />
+                                <TextBlock Text="{DynamicResource Loc.ProjectSettings.AgentsSectionHint}"
+                                           Classes="muted"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <views:InheritedSettingRow x:Name="ChatAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.ChatAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.ChatAgentRoleDescription}"
+                                                       EditorWidth="NaN"
+                                                       CanInherit="{Binding ChatAgentRole.CanInherit}"
+                                                       IsInherited="{Binding ChatAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding ChatAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ChatAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="PrepareAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.PrepareAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.PrepareAgentRoleDescription}"
+                                                       EditorWidth="NaN"
+                                                       CanInherit="{Binding PrepareAgentRole.CanInherit}"
+                                                       IsInherited="{Binding PrepareAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding PrepareAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding PrepareAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ValidationAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.ValidationAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.ValidationAgentRoleDescription}"
+                                                       EditorWidth="NaN"
+                                                       CanInherit="{Binding ValidationAgentRole.CanInherit}"
+                                                       IsInherited="{Binding ValidationAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding ValidationAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ValidationAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="DeveloperAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.DeveloperAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.DeveloperAgentRoleDescription}"
+                                                       EditorWidth="NaN"
+                                                       CanInherit="{Binding DeveloperAgentRole.CanInherit}"
+                                                       IsInherited="{Binding DeveloperAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding DeveloperAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding DeveloperAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <views:InheritedSettingRow x:Name="ReviewerAgentInheritanceMode"
+                                                       Label="{DynamicResource Loc.ProjectSettings.ReviewerAgentRole}"
+                                                       Description="{DynamicResource Loc.ProjectSettings.ReviewerAgentRoleDescription}"
+                                                       EditorWidth="NaN"
+                                                       CanInherit="{Binding ReviewerAgentRole.CanInherit}"
+                                                       IsInherited="{Binding ReviewerAgentRole.IsInherited, Mode=TwoWay}"
+                                                       IsEnabled="{Binding ReviewerAgentRole.IsControlEnabled}">
+                                <views:InheritedSettingRow.Editor>
+                                    <views:AgentRoleAssignmentEditor DataContext="{Binding ReviewerAgentRole}" />
+                                </views:InheritedSettingRow.Editor>
+                            </views:InheritedSettingRow>
+                            <Panel IsVisible="{Binding !ShowScopeHeader}">
+                                <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </Panel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="{DynamicResource Loc.Setup.Tab}" IsVisible="{Binding HasProject}">
+                    <views:ProjectSetupView />
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Grid>
+    <Grid x:Name="IssueDetailPage" IsVisible="{Binding IsIssueDetailOpen}" RowDefinitions="Auto,*" Margin="20,20,20,15" RowSpacing="12">
+        <Grid x:Name="IssueDetailHeader" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <views:MarkdownTitle x:Name="IssueDetailTitle" Markdown="{Binding IssueDetailSource.Issue.Title}"
+                                 FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
+            <Button Grid.Column="1" x:Name="OpenIssueRepositoryButton" Classes="breadcrumb" Click="OpenIssue"
+                    VerticalAlignment="Top" Padding="5" ToolTip.Tip="{Binding IssueDetailSource.Issue.Url}"
+                    AutomationProperties.Name="{DynamicResource Loc.Issues.OpenNative}">
+                <icons:MaterialIcon Kind="{Binding SelectedEntry.Icon}" Width="20" Height="20" />
+            </Button>
+            <Button Grid.Column="2" x:Name="ToggleIssueAnnotationsButton" Classes="breadcrumb viewOption" Classes.active="{Binding ShowIssueAnnotations}"
+                    Command="{Binding ToggleIssueAnnotationsCommand}" IsEnabled="{Binding HasIssueAnnotations}" VerticalAlignment="Top" Padding="5"
+                    ToolTip.Tip="{DynamicResource Loc.Issues.ToggleAnnotations}"
+                    services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoIssueAnnotations}"
+                    AutomationProperties.Name="{DynamicResource Loc.Issues.ToggleAnnotations}">
+                <icons:MaterialIcon Kind="CommentTextOutline" Width="20" Height="20" />
+            </Button>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="3">
+                <TextBlock Text="{DynamicResource Loc.Issues.RelationshipsIncomplete}" Classes="muted"
+                           IsVisible="{Binding IssueRelationshipsIncomplete}" TextWrapping="Wrap" />
+                <Border Margin="0,10,0,0" CornerRadius="7" BorderThickness="1" BorderBrush="{DynamicResource BorderOutlineBrush}"
+                        Background="{DynamicResource SurfaceRaisedBrush}" Padding="5,4"
+                        IsVisible="{Binding HasIssueRelationships}">
+                <ScrollViewer MaxHeight="166" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="IssueRelationshipsList" ItemsSource="{Binding IssueRelationships}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:IssueRelationshipRow">
+                                <Grid ColumnDefinitions="116,*" ColumnSpacing="6" Margin="6,1,0,1">
+                                    <Grid ColumnDefinitions="16,*" ColumnSpacing="6" VerticalAlignment="Center"
+                                          IsVisible="{Binding Direction, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                        <icons:MaterialIcon Kind="{Binding Icon}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Direction}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <Button Grid.Column="1" Classes="issueTitle" Click="OpenIssue" HorizontalAlignment="Stretch" Cursor="Hand"
+                                            Padding="6,6" ToolTip.Tip="{Binding Link.Url}" AutomationProperties.Name="{Binding Link.Title}">
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                                            <Panel Width="15" Height="15" ToolTip.Tip="{Binding State}" VerticalAlignment="Center">
+                                                <icons:MaterialIcon Kind="RecordCircleOutline" IsVisible="{Binding IsOpen}" Width="15" Height="15"
+                                                                    Foreground="{DynamicResource StatusSuccessBrush}" />
+                                                <icons:MaterialIcon Kind="CheckCircleOutline" IsVisible="{Binding !IsOpen}" Width="15" Height="15"
+                                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Panel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Reference}" MaxWidth="164" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource LinkBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Link.Title}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                                       MaxLines="2" VerticalAlignment="Center" ToolTip.Tip="{Binding Link.Title}" services:TrimmedTextTooltip.Enabled="True" />
+                                            <icons:MaterialIcon Grid.Column="3" Kind="OpenInNew" Width="13" Height="13" Foreground="{DynamicResource TextMutedBrush}" />
+                                        </Grid>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                </Border>
+            </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" x:Name="IssueContentColumns">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" MinWidth="120" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="0" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="IssueDocumentPane">
+                <views:MarkdownDocumentView x:Name="IssueBodyMarkdown" Markdown="{Binding IssueDetailSource.Issue.Body}"
+                                            BaseUri="{Binding IssueDetailSource.Issue.Url}" IsVirtualizationEnabled="False" />
+                <views:IssueAnnotationHighlightLayer x:Name="IssueHighlights" ClipToBounds="True" Focusable="True" IsTabStop="False"
+                                                     Tapped="IssueBadgeTapped"
+                                                     Annotations="{Binding IssueAnnotationComments}" />
+                <Canvas x:Name="AnnotationSelectionPopup" IsVisible="False" ClipToBounds="True">
+                    <Button x:Name="AddIssueAnnotationButton" Classes="primary" Content="{DynamicResource Loc.Issues.AddAnnotation}"
+                            Click="AddIssueAnnotation" Focusable="False" />
+                </Canvas>
+            </Grid>
+            <GridSplitter Grid.Column="1" x:Name="IssueAnnotationsSplitter" Width="10" ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext" Background="Transparent" IsVisible="{Binding ShowIssueAnnotations}">
+                <GridSplitter.Template>
+                    <ControlTemplate>
+                        <Border Background="Transparent">
+                            <Border Width="1" HorizontalAlignment="Center" Background="{DynamicResource BorderDividerBrush}" />
+                        </Border>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
+            <Grid Grid.Column="2" x:Name="IssueAnnotationsPane" Background="Transparent" Tapped="AnnotationPaneTapped"
+                  RowDefinitions="Auto,*" RowSpacing="10" Margin="10,0,0,0"
+                  IsVisible="{Binding ShowIssueAnnotations}">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+                    <TextBlock x:Name="IssueAnnotationsTitle" Text="{DynamicResource Loc.Issues.Annotations}" FontSize="18"
+                               FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding IssueAnnotationCount}" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" x:Name="PreviousAnnotationButton" Classes="breadcrumb" Click="PreviousAnnotation"
+                            IsEnabled="{Binding HasIssueAnnotationItems}"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.PreviousAnnotation}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoIssueAnnotations}">
+                        <icons:MaterialIcon Kind="ChevronUp" Width="17" Height="17" />
+                    </Button>
+                    <Button Grid.Column="3" x:Name="NextAnnotationButton" Classes="breadcrumb" Click="NextAnnotation"
+                            IsEnabled="{Binding HasIssueAnnotationItems}"
+                            ToolTip.Tip="{DynamicResource Loc.Issues.NextAnnotation}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.NoIssueAnnotations}">
+                        <icons:MaterialIcon Kind="ChevronDown" Width="17" Height="17" />
+                    </Button>
+                </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="8" Margin="0,0,4,0">
+                        <Border IsVisible="{Binding HasGeneralIssueAnnotation}" Tapped="AnnotationCardTapped"
+                                Classes="annotationCard" Classes.selected="{Binding IsGeneralAnnotationSelected}">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
+                                    <Button Classes="breadcrumb annotationTitle" Click="SelectGeneralAnnotation" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left">
+                                        <TextBlock Text="{DynamicResource Loc.Issues.GeneralAnnotation}" Classes="muted" TextWrapping="Wrap" />
+                                    </Button>
+                                    <Button Grid.Column="1" Classes="breadcrumb annotationRemove"
+                                            IsVisible="{Binding IsGeneralAnnotationSelected}" IsEnabled="{Binding CanEditIssueAnnotations}"
+                                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.IssueAnnotationsReadOnly}"
+                                            Command="{Binding RemoveGeneralIssueAnnotationCommand}">
+                                        <icons:MaterialIcon />
+                                    </Button>
+                                </Grid>
+                                <controls:MarkdownEditableField UsePreview="False" x:Name="IssueAnnotationEditor" GotFocus="AnnotationEditorFocused"
+                                                        Text="{Binding IssueAnnotationDraft}" ShowMicrophone="{Binding IsGeneralAnnotationSelected}"
+                                                        IsEnabled="{Binding CanEditIssueAnnotations}"
+                                                        PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}" />
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding IssueAnnotationComments}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:IssueAnnotationCommentViewModel">
+                                    <Border x:Name="IssueAnnotationCard" Tapped="AnnotationCardTapped" Classes="annotationCard"
+                                            Classes.selected="{Binding IsSelected}" Margin="0,0,0,8">
+                                        <StackPanel Spacing="6">
+                                            <Grid ColumnDefinitions="*,28" ColumnSpacing="4" MinHeight="26">
+                                                <Button x:Name="LocateIssueAnnotationButton" Classes="breadcrumb annotationTitle" Click="LocateIssueAnnotation"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Top"
+                                                        AutomationProperties.Name="{DynamicResource Loc.Issues.LocateAnnotation}">
+                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                        <Border Classes="chatRegionIndex" Classes.selected="{Binding IsSelected}"
+                                                                MinWidth="24" Height="22" Padding="4,0" VerticalAlignment="Top">
+                                                            <TextBlock Text="{Binding Number}" />
+                                                        </Border>
+                                                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Quote}" VerticalAlignment="Center"
+                                                                   TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                                                                   services:TrimmedTextTooltip.AutoText="False" />
+                                                    </Grid>
+                                                </Button>
+                                                <Button Grid.Column="1" x:Name="RemoveIssueAnnotationButton" Classes="breadcrumb annotationRemove"
+                                                        IsVisible="{Binding IsSelected}"
+                                                        services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.IssueAnnotationsReadOnly}"
+                                                        Command="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).RemoveIssueAnnotationCommentCommand}"
+                                                        CommandParameter="{Binding .}" IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}">
+                                                    <icons:MaterialIcon />
+                                                </Button>
+                                            </Grid>
+                                            <TextBlock Text="{DynamicResource Loc.Issues.AnnotationEarlierRevision}" Classes="muted" TextWrapping="Wrap"
+                                                       IsVisible="{Binding IsEarlierRevision}" />
+                                            <TextBlock Text="{Binding LocationDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                                                       IsVisible="{Binding LocationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            <controls:MarkdownEditableField UsePreview="False" x:Name="IssueAnnotationCommentEditor" GotFocus="AnnotationEditorFocused"
+                                                                    Text="{Binding Markdown}" ShowMicrophone="{Binding IsSelected}"
+                                                                    PlaceholderText="{DynamicResource Loc.Issues.AnnotationPlaceholder}"
+                                                                    IsEnabled="{Binding $parent[views:WorkspaceBrowserView].((vm:WorkspaceBrowserViewModel)DataContext).CanEditIssueAnnotations}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding IssueAnnotationDiagnostic}" Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding IssueAnnotationDiagnostic, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+    <views:TaskDetailView x:Name="TaskDetailPage" IsVisible="{Binding IsTaskDetailOpen}" />
+    <views:ReviewDetailView x:Name="ReviewDetailPage" IsVisible="{Binding IsReviewDetailOpen}" />
+    </Panel>
+</UserControl>

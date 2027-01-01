@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="Tasks/Preparation/DebugTaskSeed.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DevAgents.Agents/DevAgents.Agents.csproj" />
+    <ProjectReference Include="../DevAgents.Application.Contracts/DevAgents.Application.Contracts.csproj" />
+    <PackageReference Include="TedToolkit.DependencyInjection" />
+    <PackageReference Include="TedToolkit.Orchestration.StateMachine" />
+  </ItemGroup>
+</Project>

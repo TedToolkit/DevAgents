@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dto="using:DevAgents.Application.Contracts.Dtos"
+             xmlns:controls="using:DevAgents.Desktop.Controls"
+             xmlns:services="using:DevAgents.Desktop.Services"
+             xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="DevAgents.Desktop.Views.TaskFieldValidationBadge"
+             x:Name="Badge"
+             IsVisible="{Binding #Badge.HasIssues}"
+             VerticalAlignment="Center">
+    <Button x:Name="BadgeButton" Classes="breadcrumb" Padding="3" VerticalAlignment="Center"
+            ToolTip.Tip="{DynamicResource Loc.Tasks.FieldIssuesTooltip}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+            <icons:MaterialIcon Kind="AlertCircleOutline" Width="15" Height="15" Foreground="{DynamicResource StatusWarningBrush}" />
+            <TextBlock Text="{DynamicResource Loc.Tasks.FieldIssuesTooltip}" FontSize="12"
+                       Foreground="{DynamicResource StatusWarningBrush}"
+                       IsVisible="{Binding #Badge.ShowLabel}" />
+        </StackPanel>
+        <Button.Flyout>
+            <controls:WorkspaceFlyout Placement="BottomEdgeAlignedLeft" IsCompact="True">
+                <StackPanel Width="320" Spacing="8">
+                    <ItemsControl ItemsSource="{Binding #Badge.Issues}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="dto:TaskConfirmationItem">
+                                <StackPanel Spacing="3" Margin="0,2">
+                                    <TextBlock Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding DefaultAssumption}" Classes="muted" TextWrapping="Wrap"
+                                               IsVisible="{Binding DefaultAssumption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button x:Name="AskAiSuggestButton" Classes="breadcrumb" HorizontalAlignment="Left"
+                            IsVisible="{Binding #Badge.ShowAiAssist}"
+                            Click="AskAiSuggestClicked"
+                            Command="{Binding #Badge.SuggestCommand}"
+                            CommandParameter="{Binding #Badge.FieldArea}"
+                            IsEnabled="{Binding !#Badge.IsSuggesting}"
+                            services:DisabledTooltip.Reason="{DynamicResource Loc.Disabled.AiSuggestionsRunning}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <icons:MaterialIcon Kind="Creation" Width="14" Height="14" />
+                            <TextBlock Text="{DynamicResource Loc.Tasks.AskAiInChat}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </controls:WorkspaceFlyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

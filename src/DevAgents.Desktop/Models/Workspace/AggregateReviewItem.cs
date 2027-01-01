@@ -1,0 +1,14 @@
+// -----------------------------------------------------------------------
+// <copyright file="AggregateReviewItem.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using System.Windows.Input;
+
+using DevAgents.Application.Contracts.Dtos;
+
+namespace DevAgents.Desktop.Models;
+
+internal sealed record AggregateReviewItem(string ProjectPath, ManagedReview Review, ICommand Open);

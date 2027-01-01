@@ -1,0 +1,13 @@
+// -----------------------------------------------------------------------
+// <copyright file="TaskFieldSuggestion.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+namespace DevAgents.Application.Contracts.Dtos;
+
+public sealed record TaskFieldSuggestion(
+    string AffectedArea,
+    string Explanation,
+    IReadOnlyList<TaskFieldSuggestionOption> Options);

@@ -1,0 +1,42 @@
+// -----------------------------------------------------------------------
+// <copyright file="ActiveChatSessionItem.cs" company="TedToolkit">
+// Copyright (c) TedToolkit. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+// </copyright>
+// -----------------------------------------------------------------------
+
+using DevAgents.Application.Contracts.Dtos;
+
+using Material.Icons;
+
+namespace DevAgents.Desktop.Models;
+
+internal sealed record ActiveChatSessionItem(
+    ChatContext Context,
+    string ScopeTitle,
+    string ProjectLabel,
+    string StatusLabel,
+    string TimestampLabel,
+    string PreviewText,
+    MaterialIconKind Icon,
+    bool HasPendingDecision,
+    bool IsLiveBusy,
+    bool HasUnreadReply,
+    AggregateChatScope? AggregateScope = null)
+{
+    public bool ShowPendingDot
+    {
+        get
+        {
+            return HasPendingDecision && !HasUnreadReply;
+        }
+    }
+
+    public string ToolTipText
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(PreviewText) ? StatusLabel : $"{StatusLabel} · {PreviewText}";
+        }
+    }
+}
