@@ -2,5 +2,6 @@
   <ItemGroup>
     <PackageReference Include="TedToolkit.Orchestration.StateMachine" />
     <InternalsVisibleTo Include="DevAgents.Application" />
+    <InternalsVisibleTo Include="DevAgents.Tests" />
   </ItemGroup>
 </Project>

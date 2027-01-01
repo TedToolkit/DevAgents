@@ -11,7 +11,7 @@ using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Application;
 
-[StateMachine<PreparationStatus>]
+[StateMachine<PreparationStatus>(GenerateTransitionMetadata = true)]
 internal sealed partial class PreparationMachine
 {
     [TransitionTo(PreparationStatus.Preparing, PreparationStatus.NeedsInput, PreparationStatus.Failed,

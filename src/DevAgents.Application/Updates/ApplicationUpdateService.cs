@@ -39,13 +39,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
     private CancellationTokenSource? _downloadCancellation;
 
-    private string? _readyVersion;
-
     private IReadOnlyList<GitHubReleaseAssetRecord>? _availableAssets;
-
-    private bool _restartToUpdate;
-
-    private DateTimeOffset? _lastCheckedAt;
 
     private int _disposed;
 
@@ -87,7 +81,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
             0,
             statusMessage,
             failureMessage,
-            _lastCheckedAt);
+            null);
     }
 
     public event EventHandler<ApplicationUpdateStateChangedEventArgs>? Changed;
@@ -143,38 +137,24 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_readyVersion is not null && State.Stage == ApplicationUpdateStage.Ready)
+            var current = State;
+            if (!_updater.CanSelfUpdate || current.Stage is ApplicationUpdateStage.Ready or ApplicationUpdateStage.Restarting)
             {
-                return State;
+                return current;
             }
 
-            if (!_updater.CanSelfUpdate)
+            if (current.AvailableRelease is null || _availableAssets is not { Count: > 0, })
             {
-                return State;
+                current = await CheckForUpdatesCoreAsync(true, cancellationToken).ConfigureAwait(false);
             }
 
-            if (State.AvailableRelease is { } release && _availableAssets is { Count: > 0, } assets)
+            if (current.Stage is not (ApplicationUpdateStage.Available or ApplicationUpdateStage.Failed)
+                || current.AvailableRelease is not { } release || _availableAssets is not { Count: > 0, } assets)
             {
-                return await DownloadAndStageAsync(
-                    release,
-                    assets,
-                    _lastCheckedAt ?? _time.GetUtcNow(),
-                    cancellationToken).ConfigureAwait(false);
+                return current;
             }
 
-            var checkedState = await CheckForUpdatesCoreAsync(true, cancellationToken).ConfigureAwait(false);
-            if (checkedState.Stage == ApplicationUpdateStage.Available
-                && checkedState.AvailableRelease is { } refreshedRelease
-                && _availableAssets is { Count: > 0, } refreshedAssets)
-            {
-                return await DownloadAndStageAsync(
-                    refreshedRelease,
-                    refreshedAssets,
-                    _lastCheckedAt ?? _time.GetUtcNow(),
-                    cancellationToken).ConfigureAwait(false);
-            }
-
-            return checkedState;
+            return await DownloadAndStageAsync(release, assets, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -188,25 +168,22 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
         try
         {
             var current = State;
-            if (_readyVersion is null || current.AvailableRelease is not { } ready || !_updater.CanSelfUpdate)
-            {
-                return new(false, false, "No downloaded update is ready to install.");
-            }
-
             if (current.Stage == ApplicationUpdateStage.Restarting)
             {
                 return new(true, false, "Restarting to install update.");
             }
 
-            _restartToUpdate = true;
-            SavePersistedState(_persistedState with
+            var machine = new ApplicationUpdateMachine(current.Stage);
+            if (!_updater.CanSelfUpdate || current.AvailableRelease is not { } ready
+                || !(await machine.TryRestartAsync().ConfigureAwait(false)).Succeeded)
             {
-                InstallingVersion = ready.Version,
-                NotInstalledReason = null,
-            });
+                return new(false, false, "No downloaded update is ready to install.");
+            }
+
+            RecordInstall(ready);
             Publish(current with
             {
-                Stage = ApplicationUpdateStage.Restarting,
+                Stage = machine.State,
                 FailureMessage = null,
                 StatusMessage = $"Restarting to install DevAgents {ready.Version}...",
             });
@@ -229,48 +206,35 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
             throw new ArgumentException("Unknown update channel.", nameof(preference));
         }
 
-        var triggerCheck = false;
+        bool triggerCheck;
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var previous = State.Preference;
+            var current = State;
             _preferences.Write(preference);
-
-            Publish(State with
+            var channelChanged = current.Preference.Channel != preference.Channel;
+            var next = current with { Preference = preference, FailureMessage = null, };
+            var reset = current.Stage != ApplicationUpdateStage.Restarting && (!preference.CheckForUpdates || channelChanged);
+            if (reset)
             {
-                Preference = preference,
-                FailureMessage = null,
-            });
-
-            if (!preference.CheckForUpdates)
-            {
-                await CancelAndDiscardAsync().ConfigureAwait(false);
-                Publish(State with
+                var machine = new ApplicationUpdateMachine(current.Stage);
+                await machine.ResetAsync().ConfigureAwait(false);
+                next = next with
                 {
-                    Stage = ApplicationUpdateStage.Idle,
+                    Stage = machine.State,
                     AvailableRelease = null,
                     DownloadProgressPercent = 0,
                     StatusMessage = null,
-                });
-                return State;
+                };
             }
 
-            if (previous.Channel != preference.Channel)
+            Publish(next);
+            if (reset)
             {
-                await CancelAndDiscardAsync().ConfigureAwait(false);
-                Publish(State with
-                {
-                    Stage = ApplicationUpdateStage.Idle,
-                    AvailableRelease = null,
-                    DownloadProgressPercent = 0,
-                    StatusMessage = null,
-                });
-                triggerCheck = true;
+                await DiscardAsync().ConfigureAwait(false);
             }
-            else if (!previous.CheckForUpdates)
-            {
-                triggerCheck = true;
-            }
+
+            triggerCheck = preference.CheckForUpdates && (channelChanged || !current.Preference.CheckForUpdates);
         }
         finally
         {
@@ -287,26 +251,36 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
     public void PrepareForWindowClose()
     {
-        if (_readyVersion is null || State.AvailableRelease is not { } ready || !_updater.CanSelfUpdate)
+        if (StagedRelease(State) is not { } ready)
         {
             return;
         }
 
-        SavePersistedState(_persistedState with
-        {
-            InstallingVersion = ready.Version,
-            NotInstalledReason = null,
-        });
+        RecordInstall(ready);
+    }
+
+    private void RecordInstall(AvailableReleaseInfo ready)
+    {
+        SavePersistedState(_persistedState with { InstallingVersion = ready.Version, NotInstalledReason = null, });
     }
 
     public void InstallPendingOnExit()
     {
-        if (_readyVersion is null || !_updater.CanSelfUpdate)
+        var current = State;
+        if (StagedRelease(current) is null)
         {
             return;
         }
 
-        _updater.Install(_restartToUpdate, reason => _stateStore.RecordNotInstalled(reason));
+        _updater.Install(current.Stage == ApplicationUpdateStage.Restarting, reason => _stateStore.RecordNotInstalled(reason));
+    }
+
+    /// <summary>Gets the release tied to the verified package in this snapshot.</summary>
+    private static AvailableReleaseInfo? StagedRelease(ApplicationUpdateState current)
+    {
+        return current.CanSelfUpdate && current.Stage is ApplicationUpdateStage.Ready or ApplicationUpdateStage.Restarting
+            ? current.AvailableRelease
+            : null;
     }
 
     public void Dispose()
@@ -323,7 +297,7 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
 
     private async Task CheckIfDueAsync(CancellationToken cancellationToken)
     {
-        if (_lastCheckedAt is not null && (_time.GetUtcNow() - _lastCheckedAt.Value) < _options.EffectiveCheckInterval)
+        if (State.LastCheckedAt is { } lastChecked && (_time.GetUtcNow() - lastChecked) < _options.EffectiveCheckInterval)
         {
             return;
         }
@@ -342,194 +316,172 @@ public sealed partial class ApplicationUpdateService : IApplicationUpdateService
         bool userInitiated, CancellationToken cancellationToken)
     {
         var current = State;
+        var machine = new ApplicationUpdateMachine(current.Stage);
+        if (!(await machine.TryCheckAsync().ConfigureAwait(false)).Succeeded)
+        {
+            return current;
+        }
+
         Publish(current with
         {
-            Stage = ApplicationUpdateStage.Checking,
+            Stage = machine.State,
             FailureMessage = null,
             StatusMessage = "Checking for updates...",
         });
 
+        ReleaseSelectionResult? selection = null;
+        string? failure;
         try
         {
-            var feed = await _feedClient.ListReleasesAsync(_options.ReleasesApiUri, cancellationToken)
-                .ConfigureAwait(false);
-            if (!feed.Found)
+            var feed = await _feedClient.ListReleasesAsync(_options.ReleasesApiUri, cancellationToken).ConfigureAwait(false);
+            failure = feed.FailureReason;
+            if (feed.Found)
             {
-                LogCheckFailed(feed.FailureReason ?? "Unknown error");
-                return Publish(State with
-                {
-                    Stage = userInitiated || State.AvailableRelease is not null
-                        ? ApplicationUpdateStage.Failed
-                        : ApplicationUpdateStage.Idle,
-                    FailureMessage = userInitiated ? feed.FailureReason : null,
-                    StatusMessage = null,
-                });
+                selection = ReleaseAssetSelector.Evaluate(feed.Releases, _options.CurrentVersion, current.Preference.Channel,
+                    _options.ReleasesPageUri, ReleaseAssetSelector.ThisSystemsAsset());
             }
-
-            var now = _time.GetUtcNow();
-            _lastCheckedAt = now;
-
-            var selection = ReleaseAssetSelector.Evaluate(
-                feed.Releases,
-                _options.CurrentVersion,
-                State.Preference.Channel,
-                _options.ReleasesPageUri,
-                ReleaseAssetSelector.ThisSystemsAsset());
-
-            if (!selection.IsNewer || selection.Release is not { } available)
-            {
-                await CancelAndDiscardAsync().ConfigureAwait(false);
-                LogUpToDate(selection.Summary);
-                return Publish(State with
-                {
-                    Stage = ApplicationUpdateStage.UpToDate,
-                    AvailableRelease = null,
-                    DownloadProgressPercent = 0,
-                    StatusMessage = selection.Summary,
-                    FailureMessage = null,
-                    LastCheckedAt = now,
-                });
-            }
-
-            SavePersistedState(_persistedState with { AnnouncedVersion = available.Version, });
-            LogUpdateAvailable(available.Version);
-
-            if (string.Equals(_readyVersion, available.Version, StringComparison.Ordinal))
-            {
-                _availableAssets = selection.Assets;
-                return Publish(State with
-                {
-                    Stage = ApplicationUpdateStage.Ready,
-                    AvailableRelease = available,
-                    DownloadProgressPercent = 100,
-                    LastCheckedAt = now,
-                });
-            }
-
-            _availableAssets = selection.Assets;
-            return Publish(State with
-            {
-                Stage = ApplicationUpdateStage.Available,
-                AvailableRelease = available,
-                DownloadProgressPercent = 0,
-                StatusMessage = _updater.CanSelfUpdate ? selection.Summary : (_updater.ManualUpdateReason ?? selection.Summary),
-                FailureMessage = null,
-                LastCheckedAt = now,
-            });
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or TimeoutException)
         {
-            LogCheckFailed(exception.Message);
-            return Publish(State with
+            failure = exception.Message;
+        }
+        catch
+        {
+            Publish(current);
+            throw;
+        }
+
+        var staged = StagedRelease(current);
+        if (selection is null)
+        {
+            LogCheckFailed(failure ?? "Unknown error");
+            if (staged is not null)
             {
-                Stage = userInitiated || State.AvailableRelease is not null
-                    ? ApplicationUpdateStage.Failed
-                    : ApplicationUpdateStage.Idle,
-                FailureMessage = userInitiated ? exception.Message : null,
+                // A failed recheck has no new release and cannot invalidate an already verified package.
+                return Publish(current with { FailureMessage = userInitiated ? failure : null, });
+            }
+
+            if (userInitiated || current.AvailableRelease is not null)
+            {
+                await machine.CheckFailedAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await machine.ResetAsync().ConfigureAwait(false);
+            }
+
+            return Publish(current with
+            {
+                Stage = machine.State,
+                FailureMessage = userInitiated ? failure : null,
                 StatusMessage = null,
             });
         }
+
+        var now = _time.GetUtcNow();
+        if (!selection.IsNewer || selection.Release is not { } available)
+        {
+            await machine.NoUpdateAsync().ConfigureAwait(false);
+            await DiscardAsync().ConfigureAwait(false);
+            LogUpToDate(selection.Summary);
+            return Publish(State with
+            {
+                Stage = machine.State,
+                AvailableRelease = null,
+                DownloadProgressPercent = 0,
+                StatusMessage = selection.Summary,
+                LastCheckedAt = now,
+            });
+        }
+
+        await machine.OfferAsync(staged?.Version, available.Version).ConfigureAwait(false);
+        var ready = machine.State == ApplicationUpdateStage.Ready;
+        if (staged is not null && !ready)
+        {
+            await DiscardAsync().ConfigureAwait(false);
+        }
+
+        _availableAssets = selection.Assets;
+        SavePersistedState(_persistedState with { AnnouncedVersion = available.Version, });
+        LogUpdateAvailable(available.Version);
+        var offerMessage = _updater.CanSelfUpdate ? selection.Summary : _updater.ManualUpdateReason ?? selection.Summary;
+        return Publish(State with
+        {
+            Stage = machine.State,
+            AvailableRelease = available,
+            DownloadProgressPercent = ready ? 100 : 0,
+            StatusMessage = ready ? current.StatusMessage : offerMessage,
+            LastCheckedAt = now,
+        });
     }
 
     private async Task<ApplicationUpdateState> DownloadAndStageAsync(
-        AvailableReleaseInfo release,
-        IReadOnlyList<GitHubReleaseAssetRecord> assets,
-        DateTimeOffset checkedAt,
-        CancellationToken cancellationToken)
+        AvailableReleaseInfo release, IReadOnlyList<GitHubReleaseAssetRecord> assets, CancellationToken cancellationToken)
     {
-        await CancelAndDiscardAsync().ConfigureAwait(false);
-
+        var current = State;
+        var machine = new ApplicationUpdateMachine(current.Stage);
+        await machine.DownloadAsync().ConfigureAwait(false);
+        await DiscardQuietlyAsync().ConfigureAwait(false);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _downloadCancellation = linkedCts;
-
-        Publish(State with
-        {
-            Stage = ApplicationUpdateStage.Downloading,
-            AvailableRelease = release,
-            DownloadProgressPercent = 0,
-            FailureMessage = null,
-            StatusMessage = $"Downloading DevAgents {release.Version}...",
-            LastCheckedAt = checkedAt,
-        });
-
         try
         {
+            Publish(current with
+            {
+                Stage = machine.State,
+                DownloadProgressPercent = 0,
+                FailureMessage = null,
+                StatusMessage = $"Downloading DevAgents {release.Version}...",
+            });
+
             var outcome = await _updater.PrepareAsync(
                 release,
                 assets,
                 percent =>
                 {
                     var clamped = Math.Clamp(percent, 0, 100);
-                    if (State.Stage != ApplicationUpdateStage.Downloading || clamped == State.DownloadProgressPercent)
+                    var snapshot = State;
+                    if (!ReferenceEquals(_downloadCancellation, linkedCts) || snapshot.Stage != ApplicationUpdateStage.Downloading
+                        || clamped == snapshot.DownloadProgressPercent)
                     {
                         return;
                     }
 
-                    Publish(State with { DownloadProgressPercent = clamped, });
+                    var next = snapshot with { DownloadProgressPercent = clamped, };
+                    if (!ReferenceEquals(Interlocked.CompareExchange(ref _state, next, snapshot), snapshot))
+                    {
+                        return;
+                    }
+
+                    Changed?.Invoke(this, new(next));
                 },
                 linkedCts.Token).ConfigureAwait(false);
 
-            if (outcome.Status == UpdaterPrepareStatus.Ready)
+            await machine.FinishDownloadAsync(outcome.Status).ConfigureAwait(false);
+            var ready = machine.State == ApplicationUpdateStage.Ready;
+            var failed = machine.State == ApplicationUpdateStage.Failed;
+            return Publish(current with
             {
-                _readyVersion = release.Version;
-                return Publish(State with
-                {
-                    Stage = ApplicationUpdateStage.Ready,
-                    AvailableRelease = release,
-                    DownloadProgressPercent = 100,
-                    StatusMessage = outcome.Message ?? $"DevAgents {release.Version} is ready to install.",
-                    FailureMessage = null,
-                    LastCheckedAt = checkedAt,
-                });
-            }
-
-            if (outcome.Status == UpdaterPrepareStatus.Unavailable)
-            {
-                return Publish(State with
-                {
-                    Stage = ApplicationUpdateStage.Available,
-                    AvailableRelease = release,
-                    DownloadProgressPercent = 0,
-                    StatusMessage = outcome.Message,
-                    FailureMessage = null,
-                    LastCheckedAt = checkedAt,
-                });
-            }
-
-            return Publish(State with
-            {
-                Stage = ApplicationUpdateStage.Failed,
-                AvailableRelease = release,
-                DownloadProgressPercent = 0,
-                FailureMessage = outcome.Message,
-                StatusMessage = null,
-                LastCheckedAt = checkedAt,
+                Stage = machine.State,
+                DownloadProgressPercent = ready ? 100 : 0,
+                FailureMessage = failed ? outcome.Message : null,
+                StatusMessage = failed ? null : outcome.Message ?? (ready ? $"DevAgents {release.Version} is ready to install." : null),
             });
         }
         finally
         {
-            if (ReferenceEquals(_downloadCancellation, linkedCts))
+            _downloadCancellation = null;
+            if (State.Stage == ApplicationUpdateStage.Downloading)
             {
-                _downloadCancellation = null;
+                Publish(current);
             }
         }
     }
 
-    private async Task CancelAndDiscardAsync()
+    private Task DiscardAsync()
     {
-        if (_downloadCancellation is { } cts)
-        {
-            await cts.CancelAsync().ConfigureAwait(false);
-        }
-
-        _readyVersion = null;
         _availableAssets = null;
-        _restartToUpdate = false;
-        await _updater.DiscardAsync(CancellationToken.None).ConfigureAwait(false);
+        return DiscardQuietlyAsync();
     }
 
     private async Task DiscardQuietlyAsync()

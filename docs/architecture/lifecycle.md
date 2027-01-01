@@ -1,6 +1,6 @@
 # State transitions and recovery
 
-DevAgents records commands, immutable attempts, observations, delivery phases and publication receipts. The Application layer constructs a generated TedToolkit.Orchestration.StateMachine instance from the current snapshot for each decision. Synchronous storage checks require synchronous guards and hooks. The adapter rejects incomplete operations to avoid blocking a storage claim. The existing repository claim, command lock or attempt handle protects the write. No machine object or extra status column is stored.
+DevAgents records commands, immutable attempts, observations, delivery phases and publication receipts. The Application layer uses TedToolkit.Orchestration.StateMachine declarations for lifecycle decisions. Delivery, preparation, and attempt validation check the source and destination against generated routes. These checks require unconditional routes without lifecycle callbacks. A rule that needs a guard, fallback, or callback must execute the trigger instead. Synchronous storage checks require synchronous guards and hooks. The adapter rejects incomplete operations to avoid blocking a storage claim. The existing repository claim, command lock or attempt handle protects the write. No machine object or extra status column is stored.
 
 [TaskMachine](../../src/DevAgents.Application.Contracts/Dtos/Lifecycle/TaskMachine.cs) and [ReviewMachine](../../src/DevAgents.Application.Contracts/Dtos/Lifecycle/ReviewMachine.cs) declare the routes. Their generated metadata supplies the public edges. Trigger method names match the lifecycle event with an Async suffix. Diagram highlighting is a presentation choice. Consumers identify an edge by source and event, independent of enumeration order. The public graphs accept unconditional routes only, so `Allows` and trigger execution agree without evaluating guards.
 
@@ -66,6 +66,14 @@ Preparing can settle as Prepared, NoAction, NeedsInput, Interrupted or Failed. A
 ## Managed Issue analysis
 
 Missing means there is no definition. A valid definition yields NeedsInput for open questions and Ready otherwise. Changed observation, annotation or discussion evidence gives Stale. A current diagnostic gives Failed. Staleness takes precedence. A successful analysis appends a version and clears the diagnostic. Restored evidence can make a previous definition current again.
+
+## Chat decisions
+
+[ChatDecisionMachine](../../src/DevAgents.Application.Contracts/Dtos/Chat/ChatDecisionMachine.cs) limits owner approval and rejection to pending proposals. The same routes validate persisted changes and identify operations that can still complete. A failed publication can be retried. An uncertain publication enters Reconcile and can only look up the exact operation marker. Repeated failure and reconciliation can refresh diagnostics. Approval time, proposal identity, immutable payloads and publication evidence remain separate checks.
+
+## Application updates
+
+[ApplicationUpdateMachine](../../src/DevAgents.Application/Updates/ApplicationUpdateMachine.cs) binds installation to the release in a Ready or Restarting snapshot. A recheck of the same version preserves the verified package. If a different version is offered, discard the old package and require a new download before restart or installation on exit. A failed recheck leaves a verified release intact. Once restart begins, repeated requests cannot initiate a second shutdown.
 
 ## Retry limits and verification
 

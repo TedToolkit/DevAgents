@@ -9,7 +9,7 @@ using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Application.Tasks;
 
-[StateMachine<DeliveryPhase>]
+[StateMachine<DeliveryPhase>(GenerateTransitionMetadata = true)]
 internal sealed partial class DeliveryMachine
 {
     [TransitionTo(DeliveryPhase.AwaitingApproval, DeliveryPhase.InProgress, DeliveryPhase.LocalBranch,

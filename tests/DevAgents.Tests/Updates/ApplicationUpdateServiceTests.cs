@@ -53,6 +53,85 @@ internal sealed class ApplicationUpdateServiceTests
     }
 
     [Test]
+    public async Task AReplacementReleaseCannotInstallThePreviouslyStagedPackageAsync()
+    {
+        var feed = new FakeReleaseFeedClient(CreateRelease("2026.12.24.1", "First"));
+        var updater = new FakeApplicationUpdater();
+        var store = new InMemoryStateStore();
+        using var service = CreateService("2026.12.23.0", new InMemoryPreferenceStore(new()), store, feed, updater,
+            TimeProvider.System);
+
+        await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        var same = await service.CheckForUpdatesAsync(false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(same.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+        await Assert.That(updater.StagedVersion).IsEqualTo("2026.12.24.1");
+
+        feed.Release = CreateRelease("2026.12.25.1", "Replacement");
+        var newer = await service.CheckForUpdatesAsync(false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(newer.Stage).IsEqualTo(ApplicationUpdateStage.Available);
+        var denied = await service.RequestRestartToUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(denied.Succeeded).IsFalse();
+        service.PrepareForWindowClose();
+        service.InstallPendingOnExit();
+        await Assert.That(store.Read().InstallingVersion).IsNull();
+        await Assert.That(updater.InstalledWithRestart).IsNull();
+        await Assert.That(updater.StagedVersion).IsNull();
+
+        await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        service.PrepareForWindowClose();
+        service.InstallPendingOnExit();
+        await Assert.That(updater.StagedVersion).IsEqualTo("2026.12.25.1");
+        await Assert.That(store.Read().InstallingVersion).IsEqualTo(updater.StagedVersion);
+        await Assert.That(updater.InstalledWithRestart).IsFalse();
+    }
+
+    [Test]
+    public async Task RecheckFailurePreservesTheVerifiedReleaseAndRestartIsIdempotentAsync()
+    {
+        var feed = new FakeReleaseFeedClient(CreateRelease("2026.12.24.1", "First"));
+        var updater = new FakeApplicationUpdater();
+        var store = new InMemoryStateStore();
+        using var service = CreateService("2026.12.23.0", new InMemoryPreferenceStore(new()), store, feed, updater,
+            TimeProvider.System);
+        await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        feed.Failure = new IOException("Feed unavailable");
+        var state = await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(state.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+        await Assert.That(state.FailureMessage).IsEqualTo("Feed unavailable");
+
+        var restart = await service.RequestRestartToUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(restart.ShouldCloseToInstall).IsTrue();
+        var repeated = await service.RequestRestartToUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(repeated.ShouldCloseToInstall).IsFalse();
+        var ignored = await service.CheckForUpdatesAsync(false, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(ignored.Stage).IsEqualTo(ApplicationUpdateStage.Restarting);
+        await Assert.That(feed.ListCalls).IsEqualTo(2);
+        await Assert.That(store.Read().InstallingVersion).IsEqualTo("2026.12.24.1");
+    }
+
+    [Test]
+    public async Task InterruptedOperationsReturnToTheLastUsableSnapshotAsync()
+    {
+        var feed = new FakeReleaseFeedClient(CreateRelease("2026.12.24.1", "First"));
+        var updater = new FakeApplicationUpdater() { Failure = new TaskCanceledException("Transport timeout"), };
+        using var service = CreateService("2026.12.23.0", new InMemoryPreferenceStore(new()), new InMemoryStateStore(),
+            feed, updater, TimeProvider.System);
+
+        await Assert.That(() => service.DownloadAvailableUpdateAsync(CancellationToken.None)).Throws<TaskCanceledException>();
+        await Assert.That(service.State.Stage).IsEqualTo(ApplicationUpdateStage.Available);
+        updater.Failure = null;
+        var ready = await service.DownloadAvailableUpdateAsync(CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(ready.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+
+        feed.Failure = new OperationCanceledException();
+        await Assert.That(() => service.CheckForUpdatesAsync(true, CancellationToken.None)).Throws<OperationCanceledException>();
+        await Assert.That(service.State).IsEqualTo(ready);
+        feed.Failure = null;
+        var checkedAgain = await service.CheckForUpdatesAsync(true, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(checkedAgain.Stage).IsEqualTo(ApplicationUpdateStage.Ready);
+    }
+
+    [Test]
     public async Task FailedDownloadIsRecoverableAndRetryableAsync()
     {
         var clock = new RuntimeTestClock(new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero));
@@ -222,12 +301,18 @@ internal sealed class ApplicationUpdateServiceTests
 
     private sealed class FakeReleaseFeedClient(GitHubReleaseRecord release) : IReleaseFeedClient
     {
+        public GitHubReleaseRecord Release { get; set; } = release;
+
+        public Exception? Failure { get; set; }
+
         public int ListCalls { get; private set; }
 
         public Task<ReleaseFeedResponse> ListReleasesAsync(Uri listingUri, CancellationToken cancellationToken)
         {
             ListCalls++;
-            return Task.FromResult(ReleaseFeedResponse.Success([release,]));
+            return Failure is null
+                ? Task.FromResult(ReleaseFeedResponse.Success([Release,]))
+                : Task.FromException<ReleaseFeedResponse>(Failure);
         }
 
         public Task<string> ReadAssetTextAsync(GitHubReleaseAssetRecord asset, CancellationToken cancellationToken)
@@ -249,7 +334,11 @@ internal sealed class ApplicationUpdateServiceTests
     {
         public UpdaterPrepareOutcome NextOutcome { get; set; } = UpdaterPrepareOutcome.Ready("Staged");
 
+        public Exception? Failure { get; set; }
+
         public bool Discarded { get; private set; }
+
+        public string? StagedVersion { get; private set; }
 
         public bool? InstalledWithRestart { get; private set; }
 
@@ -283,12 +372,19 @@ internal sealed class ApplicationUpdateServiceTests
             Action<int> progress,
             CancellationToken cancellationToken)
         {
+            if (Failure is not null)
+            {
+                return Task.FromException<UpdaterPrepareOutcome>(Failure);
+            }
+
+            StagedVersion = NextOutcome.Status == UpdaterPrepareStatus.Ready ? release.Version : null;
             progress(100);
             return Task.FromResult(NextOutcome);
         }
 
         public Task DiscardAsync(CancellationToken cancellationToken)
         {
+            StagedVersion = null;
             Discarded = true;
             return Task.CompletedTask;
         }
