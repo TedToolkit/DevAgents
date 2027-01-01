@@ -9,45 +9,45 @@ using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-[StateMachine<ReviewExecutionStatus>(GenerateTransitionMetadata = true)]
+[StateMachine<ReviewExecutionStatus, LifecycleTrigger>(GenerateTransitionMetadata = true, GenerateTransitionValidation = true)]
 internal sealed partial class ReviewMachine
 {
     [TransitionTo(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Idle)]
-    public partial ValueTask StartAsync();
+    public partial void Start();
 
     [TransitionTo(ReviewExecutionStatus.Running, ReviewExecutionStatus.Queued)]
-    public partial ValueTask DispatchAsync();
+    public partial void Dispatch();
 
     [TransitionTo(ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Running)]
-    public partial ValueTask FinishReviewAsync();
+    public partial void FinishReview();
 
     [TransitionTo(ReviewExecutionStatus.Publishing, ReviewExecutionStatus.ReadyForTriage)]
-    public partial ValueTask PublishAsync();
+    public partial void Publish();
 
     [TransitionTo(ReviewExecutionStatus.Published, ReviewExecutionStatus.Publishing)]
-    public partial ValueTask ConfirmPublicationAsync();
+    public partial void ConfirmPublication();
 
     [TransitionTo(ReviewExecutionStatus.Failed, ReviewExecutionStatus.Running, ReviewExecutionStatus.Publishing,
         ReviewExecutionStatus.Queued)]
-    public partial ValueTask FailAsync();
+    public partial void Fail();
 
     [TransitionTo(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Failed)]
-    public partial ValueTask RetryAsync();
+    public partial void Retry();
 
     [TransitionTo(ReviewExecutionStatus.Paused, ReviewExecutionStatus.Queued, ReviewExecutionStatus.Running)]
-    public partial ValueTask PauseAsync();
+    public partial void Pause();
 
     [TransitionTo(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Paused)]
-    public partial ValueTask ResumeAsync();
+    public partial void Resume();
 
     [TransitionTo(ReviewExecutionStatus.Cancelled, ReviewExecutionStatus.Paused, ReviewExecutionStatus.Queued,
         ReviewExecutionStatus.Running, ReviewExecutionStatus.ReadyForTriage, ReviewExecutionStatus.Failed)]
-    public partial ValueTask CancelAsync();
+    public partial void Cancel();
 
     [TransitionTo(ReviewExecutionStatus.Queued, ReviewExecutionStatus.ReadyForTriage,
         ReviewExecutionStatus.Published, ReviewExecutionStatus.Cancelled)]
-    public partial ValueTask ReReviewAsync();
+    public partial void ReReview();
 
     [TransitionTo(ReviewExecutionStatus.Queued, ReviewExecutionStatus.Running)]
-    public partial ValueTask DeferAsync();
+    public partial void Defer();
 }

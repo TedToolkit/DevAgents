@@ -7,29 +7,16 @@
 
 using TedToolkit.Orchestration.StateMachine;
 
+using static DevAgents.Application.Contracts.Dtos.ChatDecisionState;
+
 namespace DevAgents.Application.Contracts.Dtos;
 
-[StateMachine<ChatDecisionState>(GenerateTransitionMetadata = true)]
-internal sealed partial class ChatDecisionMachine
-{
-    [TransitionTo(ChatDecisionState.Approved, ChatDecisionState.Pending)]
-    public partial ValueTask ApproveAsync();
-
-    [TransitionTo(ChatDecisionState.Rejected, ChatDecisionState.Pending)]
-    public partial ValueTask RejectAsync();
-
-    [TransitionTo(ChatDecisionState.Superseded, ChatDecisionState.Pending)]
-    public partial ValueTask SupersedeAsync();
-
-    [TransitionTo(ChatDecisionState.Stale, ChatDecisionState.Approved, ChatDecisionState.Failed)]
-    public partial ValueTask InvalidateAsync();
-
-    [TransitionTo(ChatDecisionState.Reconcile, ChatDecisionState.Approved, ChatDecisionState.Failed, ChatDecisionState.Reconcile)]
-    public partial ValueTask ReconcileAsync();
-
-    [TransitionTo(ChatDecisionState.Failed, ChatDecisionState.Approved, ChatDecisionState.Failed, ChatDecisionState.Reconcile)]
-    public partial ValueTask FailAsync();
-
-    [TransitionTo(ChatDecisionState.Completed, ChatDecisionState.Approved, ChatDecisionState.Failed, ChatDecisionState.Reconcile)]
-    public partial ValueTask CompleteAsync();
-}
+[TransitionGraph<ChatDecisionState>]
+[TransitionTo(Approved, Pending)]
+[TransitionTo(Rejected, Pending)]
+[TransitionTo(Superseded, Pending)]
+[TransitionTo(Stale, Approved, Failed)]
+[TransitionTo(Reconcile, Approved, Failed, Reconcile)]
+[TransitionTo(Failed, Approved, Failed, Reconcile)]
+[TransitionTo(Completed, Approved, Failed, Reconcile)]
+internal static partial class ChatDecisionMachine;

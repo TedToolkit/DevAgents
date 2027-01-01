@@ -17,7 +17,7 @@ internal static class DeliveryLifecycle
             return;
         }
 
-        Lifecycle.RequireRoute(DeliveryMachine.Transitions, Parse(current), Parse(next));
+        DeliveryMachine.EnsureTransition(Parse(current), Parse(next));
     }
 
     private static DeliveryPhase Parse(string? phase)

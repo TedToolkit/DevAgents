@@ -17,31 +17,31 @@ namespace DevAgents.Application.Updates;
 internal sealed partial class ApplicationUpdateMachine
 {
     [TransitionTo(Checking, Idle, UpToDate, Available, Failed, Ready)]
-    public partial ValueTask CheckAsync();
+    public partial void Check();
 
     [TransitionTo(UpToDate, Checking)]
-    public partial ValueTask NoUpdateAsync();
+    public partial void NoUpdate();
 
     [TransitionTo(Ready, Checking, Guard = nameof(SamePackage))]
     [TransitionOtherwiseTo(Available, Checking)]
-    public partial ValueTask OfferAsync(string? stagedVersion, string version);
+    public partial void Offer(string? stagedVersion, string version);
 
     [TransitionTo(Failed, Checking)]
-    public partial ValueTask CheckFailedAsync();
+    public partial void CheckFailed();
 
     [TransitionTo(Idle, Idle, Checking, UpToDate, Available, Failed, Ready)]
-    public partial ValueTask ResetAsync();
+    public partial void Reset();
 
     [TransitionTo(Downloading, Available, Failed)]
-    public partial ValueTask DownloadAsync();
+    public partial void Download();
 
     [TransitionTo(Ready, Downloading, Guard = nameof(Prepared))]
     [TransitionTo(Available, Downloading, Guard = nameof(Unavailable))]
     [TransitionOtherwiseTo(Failed, Downloading)]
-    public partial ValueTask FinishDownloadAsync(UpdaterPrepareStatus status);
+    public partial void FinishDownload(UpdaterPrepareStatus status);
 
     [TransitionTo(Restarting, Ready)]
-    public partial ValueTask RestartAsync();
+    public partial void Restart();
 
     private static bool SamePackage(string? stagedVersion, string version)
     {

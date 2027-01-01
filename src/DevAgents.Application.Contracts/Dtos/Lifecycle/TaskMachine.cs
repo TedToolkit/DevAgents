@@ -9,62 +9,62 @@ using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Application.Contracts.Dtos;
 
-[StateMachine<TaskDisplayStatus>(GenerateTransitionMetadata = true)]
+[StateMachine<TaskDisplayStatus, LifecycleTrigger>(GenerateTransitionMetadata = true, GenerateTransitionValidation = true)]
 internal sealed partial class TaskMachine
 {
     [TransitionTo(TaskDisplayStatus.Backlog, TaskDisplayStatus.NeedsConfirmation)]
-    public partial ValueTask ValidateAsync();
+    public partial void Validate();
 
     [TransitionTo(TaskDisplayStatus.Queued, TaskDisplayStatus.NeedsConfirmation)]
-    public partial ValueTask ValidateAndStartAsync();
+    public partial void ValidateAndStart();
 
     [TransitionTo(TaskDisplayStatus.Queued, TaskDisplayStatus.Backlog)]
-    public partial ValueTask StartAsync();
+    public partial void Start();
 
     [TransitionTo(TaskDisplayStatus.Blocked, TaskDisplayStatus.Backlog, TaskDisplayStatus.Queued,
         TaskDisplayStatus.Paused)]
-    public partial ValueTask BlockAsync();
+    public partial void Block();
 
     [TransitionTo(TaskDisplayStatus.Queued, TaskDisplayStatus.Paused)]
-    public partial ValueTask ResumeAsync();
+    public partial void Resume();
 
     [TransitionTo(TaskDisplayStatus.Queued, TaskDisplayStatus.Blocked)]
-    public partial ValueTask UnblockAsync();
+    public partial void Unblock();
 
     [TransitionTo(TaskDisplayStatus.Running, TaskDisplayStatus.Queued)]
-    public partial ValueTask DispatchAsync();
+    public partial void Dispatch();
 
     [TransitionTo(TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Running, TaskDisplayStatus.Delivering,
         TaskDisplayStatus.Queued)]
-    public partial ValueTask RequestInputAsync();
+    public partial void RequestInput();
 
     [TransitionTo(TaskDisplayStatus.Queued, TaskDisplayStatus.NeedsInput)]
-    public partial ValueTask SupplyInputAsync();
+    public partial void SupplyInput();
 
     [TransitionTo(TaskDisplayStatus.Delivering, TaskDisplayStatus.Running)]
-    public partial ValueTask DeliverAsync();
+    public partial void Deliver();
 
     [TransitionTo(TaskDisplayStatus.Done, TaskDisplayStatus.Delivering)]
-    public partial ValueTask CompleteAsync();
+    public partial void Complete();
 
     [TransitionTo(TaskDisplayStatus.Running, TaskDisplayStatus.Delivering)]
-    public partial ValueTask ReworkAsync();
+    public partial void Rework();
 
     [TransitionTo(TaskDisplayStatus.Failed, TaskDisplayStatus.Running, TaskDisplayStatus.Queued)]
-    public partial ValueTask FailAsync();
+    public partial void Fail();
 
     [TransitionTo(TaskDisplayStatus.Queued, TaskDisplayStatus.Failed)]
-    public partial ValueTask RetryAsync();
+    public partial void Retry();
 
     [TransitionTo(TaskDisplayStatus.Paused, TaskDisplayStatus.Queued, TaskDisplayStatus.Running,
         TaskDisplayStatus.Delivering, TaskDisplayStatus.NeedsInput, TaskDisplayStatus.Failed)]
-    public partial ValueTask PauseAsync();
+    public partial void Pause();
 
     [TransitionTo(TaskDisplayStatus.Cancelled, TaskDisplayStatus.Backlog, TaskDisplayStatus.Paused,
         TaskDisplayStatus.Queued, TaskDisplayStatus.Blocked, TaskDisplayStatus.Running, TaskDisplayStatus.Delivering,
         TaskDisplayStatus.NeedsInput, TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Failed)]
-    public partial ValueTask CancelAsync();
+    public partial void Cancel();
 
     [TransitionTo(TaskDisplayStatus.NeedsConfirmation, TaskDisplayStatus.Running)]
-    public partial ValueTask ClarifyAsync();
+    public partial void Clarify();
 }
