@@ -327,9 +327,16 @@ internal sealed class TaskWorkflowStateStore(
             return;
         }
 
-        var machine = Lifecycle.Create(TaskDisplayStatus.Queued, TaskTransitions.Edges);
-        await machine.FireAsync(exception is TaskSourceChangedException ? LifecycleTrigger.RequestInput : LifecycleTrigger.Fail)
-            .ConfigureAwait(false);
+        var machine = new TaskMachine(TaskDisplayStatus.Queued);
+        if (exception is TaskSourceChangedException)
+        {
+            await machine.RequestInputAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await machine.FailAsync().ConfigureAwait(false);
+        }
+
         var state = machine.State == TaskDisplayStatus.NeedsInput ? TaskWorkflowAttemptState.NeedsInput : TaskWorkflowAttemptState.Failed;
         var failure = new TaskWorkflowAttempt(1, state, TaskWorkflowActor.Harness,
             now, now, current.Current.PlanningRevision, exception.Message, [], AttemptId: Guid.NewGuid());

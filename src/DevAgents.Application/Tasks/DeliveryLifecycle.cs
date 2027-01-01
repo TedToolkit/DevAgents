@@ -5,10 +5,6 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
-using DevAgents.Application.Contracts.Dtos;
-
-using Stateless;
-
 using static DevAgents.Application.Contracts.Dtos.TaskDeliveryPhases;
 
 namespace DevAgents.Application.Tasks;
@@ -23,30 +19,54 @@ internal static class DeliveryLifecycle
             return;
         }
 
-        var machine = new StateMachine<string, string>(current);
-        foreach (var phase in new[] { IN_PROGRESS, LOCAL_BRANCH, DRAFT_CREATED, })
+        var machine = new DeliveryMachine(Parse(current));
+        Lifecycle.Complete(Parse(next) switch
         {
-            Lifecycle.Permit(machine, phase, IN_PROGRESS, LOCAL_BRANCH, DRAFT_CREATED, AWAITING_APPROVAL,
-                QUEUED_FOR_INTEGRATION, INTEGRATING, DELIVERED_LOCAL, COMPLETED_INVESTIGATION, MERGE_BLOCKED);
-        }
+            DeliveryPhase.AwaitingApproval => machine.AwaitingApprovalAsync(),
+            DeliveryPhase.Approved => machine.ApprovedAsync(),
+            DeliveryPhase.InProgress => machine.InProgressAsync(),
+            DeliveryPhase.LocalBranch => machine.LocalBranchAsync(),
+            DeliveryPhase.DraftCreated => machine.DraftCreatedAsync(),
+            DeliveryPhase.QueuedForIntegration => machine.QueuedForIntegrationAsync(),
+            DeliveryPhase.Integrating => machine.IntegratingAsync(),
+            DeliveryPhase.WaitingForChecks => machine.WaitingForChecksAsync(),
+            DeliveryPhase.ReadyForReview => machine.ReadyForReviewAsync(),
+            DeliveryPhase.Merged => machine.MergedAsync(),
+            DeliveryPhase.DeliveredDirect => machine.DeliveredDirectAsync(),
+            DeliveryPhase.DeliveredLocal => machine.DeliveredLocalAsync(),
+            DeliveryPhase.CompletedInvestigation => machine.CompletedInvestigationAsync(),
+            DeliveryPhase.ConflictRework => machine.ConflictReworkAsync(),
+            DeliveryPhase.FunctionalConflictEscalated => machine.FunctionalConflictEscalatedAsync(),
+            DeliveryPhase.ClosedUnmerged => machine.ClosedUnmergedAsync(),
+            DeliveryPhase.MergeBlocked => machine.MergeBlockedAsync(),
+            _ => throw new InvalidOperationException($"Invalid delivery phase {next}."),
+        });
+    }
 
-        Lifecycle.Permit(machine, AWAITING_APPROVAL, APPROVED, IN_PROGRESS);
-        Lifecycle.Permit(machine, APPROVED, AWAITING_APPROVAL, IN_PROGRESS, QUEUED_FOR_INTEGRATION, INTEGRATING,
-            DELIVERED_LOCAL, COMPLETED_INVESTIGATION, MERGE_BLOCKED);
-        Lifecycle.Permit(machine, QUEUED_FOR_INTEGRATION, INTEGRATING, MERGE_BLOCKED, AWAITING_APPROVAL);
-        Lifecycle.Permit(machine, INTEGRATING, AWAITING_APPROVAL, DELIVERED_DIRECT, DELIVERED_LOCAL, COMPLETED_INVESTIGATION);
-        foreach (var phase in new[] { INTEGRATING, READY_FOR_REVIEW, WAITING_FOR_CHECKS, })
+    private static DeliveryPhase Parse(string? phase)
+    {
+        // Only accept the exact persisted identifiers. Enum parsing also accepts numeric values.
+        return phase switch
         {
-            Lifecycle.Permit(machine, phase, WAITING_FOR_CHECKS, READY_FOR_REVIEW, MERGED, CLOSED_UNMERGED,
-                MERGE_BLOCKED, CONFLICT_REWORK, FUNCTIONAL_CONFLICT_ESCALATED);
-        }
-
-        foreach (var phase in new[] { CONFLICT_REWORK, FUNCTIONAL_CONFLICT_ESCALATED, MERGE_BLOCKED, CLOSED_UNMERGED, })
-        {
-            Lifecycle.Permit(machine, phase, IN_PROGRESS, CONFLICT_REWORK, FUNCTIONAL_CONFLICT_ESCALATED,
-                MERGE_BLOCKED, AWAITING_APPROVAL, QUEUED_FOR_INTEGRATION, INTEGRATING);
-        }
-
-        machine.Fire(next ?? throw new InvalidOperationException("Cannot discard an active delivery phase."));
+            AWAITING_APPROVAL => DeliveryPhase.AwaitingApproval,
+            APPROVED => DeliveryPhase.Approved,
+            IN_PROGRESS => DeliveryPhase.InProgress,
+            LOCAL_BRANCH => DeliveryPhase.LocalBranch,
+            DRAFT_CREATED => DeliveryPhase.DraftCreated,
+            QUEUED_FOR_INTEGRATION => DeliveryPhase.QueuedForIntegration,
+            INTEGRATING => DeliveryPhase.Integrating,
+            WAITING_FOR_CHECKS => DeliveryPhase.WaitingForChecks,
+            READY_FOR_REVIEW => DeliveryPhase.ReadyForReview,
+            MERGED => DeliveryPhase.Merged,
+            DELIVERED_DIRECT => DeliveryPhase.DeliveredDirect,
+            DELIVERED_LOCAL => DeliveryPhase.DeliveredLocal,
+            COMPLETED_INVESTIGATION => DeliveryPhase.CompletedInvestigation,
+            CONFLICT_REWORK => DeliveryPhase.ConflictRework,
+            FUNCTIONAL_CONFLICT_ESCALATED => DeliveryPhase.FunctionalConflictEscalated,
+            CLOSED_UNMERGED => DeliveryPhase.ClosedUnmerged,
+            MERGE_BLOCKED => DeliveryPhase.MergeBlocked,
+            null => throw new InvalidOperationException("Cannot discard an active delivery phase."),
+            _ => throw new InvalidOperationException($"Unknown delivery phase {phase}."),
+        };
     }
 }

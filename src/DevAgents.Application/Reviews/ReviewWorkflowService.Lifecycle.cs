@@ -40,16 +40,15 @@ public sealed partial class ReviewWorkflowService
 
     private static ReviewRoundStage Advance(ReviewRoundStage? current, LifecycleTrigger trigger)
     {
-        var machine = Lifecycle.Create(ReviewTransitions.Status(current), ReviewTransitions.Edges);
+        var status = ReviewTransitions.Status(current);
 
         // A manually synchronized snapshot can be triaged without an AI run.
         if (current == ReviewRoundStage.Synced && trigger == LifecycleTrigger.Publish)
         {
-            machine.Fire(LifecycleTrigger.FinishReview);
+            status = Lifecycle.Advance(status, LifecycleTrigger.FinishReview);
         }
 
-        machine.Fire(trigger);
-        return machine.State switch
+        return Lifecycle.Advance(status, trigger) switch
         {
             ReviewExecutionStatus.Queued => ReviewRoundStage.Queued,
             ReviewExecutionStatus.Running => ReviewRoundStage.RunningAiReview,

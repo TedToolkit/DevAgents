@@ -311,7 +311,7 @@ public sealed partial class TaskPreparationService
     private static bool CanDispatch(PreparedTask task, IReadOnlyList<PreparedTask> tasks)
     {
         var status = TaskStatusSnapshot.Resolve(task, tasks);
-        return (Lifecycle.Create(status, TaskTransitions.Edges).CanFire(LifecycleTrigger.Dispatch)
+        return (TaskTransitions.Allows(status, LifecycleTrigger.Dispatch)
                 || status == TaskDisplayStatus.Delivering)
             && !task.IsArchived && task.LastControlAction == TaskControlAction.Start
             && task.ControlHistory![^1].DefinitionRevision == task.Current.Revision
