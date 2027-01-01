@@ -18,6 +18,7 @@ public sealed record ChatDecision(Guid Id, int Revision, ChatContext Context, Ch
 
     public bool CanRetry()
     {
-        return State is ChatDecisionState.Approved or ChatDecisionState.Failed or ChatDecisionState.Reconcile;
+        // A retry can finish an approved operation, including reconciliation without another write.
+        return ChatDecisionMachine.Transitions.Allows(State, ChatDecisionState.Completed);
     }
 }

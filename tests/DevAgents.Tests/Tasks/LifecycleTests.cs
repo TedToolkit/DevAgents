@@ -5,15 +5,38 @@
 // </copyright>
 // -----------------------------------------------------------------------
 
+using System.Reflection;
+
 using DevAgents.Application;
 using DevAgents.Application.Contracts.Dtos;
 using DevAgents.Application.Projects;
 using DevAgents.Application.Tasks;
 
+using TedToolkit.Orchestration.StateMachine;
+
 namespace DevAgents.Tests;
 
 internal sealed class LifecycleTests
 {
+    [Test]
+    public async Task SnapshotValidationOnlyUsesUnconditionalRoutesWithoutHooksAsync()
+    {
+        await CheckAsync(typeof(DeliveryMachine), DeliveryMachine.Transitions).ConfigureAwait(false);
+        await CheckAsync(typeof(AttemptMachine), AttemptMachine.Transitions).ConfigureAwait(false);
+        await CheckAsync(typeof(PreparationMachine), PreparationMachine.Transitions).ConfigureAwait(false);
+        await CheckAsync(typeof(ChatDecisionMachine), ChatDecisionMachine.Transitions).ConfigureAwait(false);
+
+        static async Task CheckAsync<T>(Type machine, IReadOnlyList<TransitionMetadata<T>> routes)
+            where T : struct, Enum
+        {
+            await Assert.That(routes.All(route => route.Guard is null && !route.IsFallback)).IsTrue();
+            var methods = machine.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
+                | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            await Assert.That(methods.Any(method => method.IsDefined(typeof(OnEntryAttribute))
+                || method.IsDefined(typeof(OnExitAttribute)) || method.IsDefined(typeof(OnEntryFromAttribute)))).IsFalse();
+        }
+    }
+
     [Test]
     public async Task EveryTaskAndReviewTriggerMatchesThePublishedGraphAsync()
     {

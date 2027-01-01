@@ -7,6 +7,8 @@
 
 using DevAgents.Application.Contracts.Dtos;
 
+using TedToolkit.Orchestration.StateMachine;
+
 namespace DevAgents.Application;
 
 internal static class Lifecycle
@@ -80,17 +82,8 @@ internal static class Lifecycle
 
     internal static TaskWorkflowAttemptState Finish(TaskWorkflowAttemptState current, TaskWorkflowAttemptState outcome)
     {
-        var machine = new AttemptMachine(current);
-        Complete(outcome switch
-        {
-            TaskWorkflowAttemptState.Passed => machine.PassedAsync(),
-            TaskWorkflowAttemptState.Failed => machine.FailedAsync(),
-            TaskWorkflowAttemptState.Interrupted => machine.InterruptedAsync(),
-            TaskWorkflowAttemptState.NeedsInput => machine.NeedsInputAsync(),
-            TaskWorkflowAttemptState.ChangesRequested => machine.ChangesRequestedAsync(),
-            _ => throw new InvalidOperationException($"Invalid attempt transition from {current} to {outcome}."),
-        });
-        return machine.State;
+        RequireRoute(AttemptMachine.Transitions, current, outcome);
+        return outcome;
     }
 
     internal static void Prepare(PreparationStatus current, PreparationStatus next)
@@ -100,17 +93,19 @@ internal static class Lifecycle
             return;
         }
 
-        var machine = new PreparationMachine(current);
-        Complete(next switch
+        RequireRoute(PreparationMachine.Transitions, current, next);
+    }
+
+    /// <summary>Checks a snapshot against routes without guards, fallbacks or lifecycle callbacks.</summary>
+    internal static void RequireRoute<T>(IReadOnlyList<TransitionMetadata<T>> routes, T current, T next)
+        where T : struct, Enum
+    {
+        if (routes.Allows(current, next))
         {
-            PreparationStatus.Preparing => machine.PreparingAsync(),
-            PreparationStatus.Prepared => machine.PreparedAsync(),
-            PreparationStatus.NeedsInput => machine.NeedsInputAsync(),
-            PreparationStatus.NoAction => machine.NoActionAsync(),
-            PreparationStatus.Failed => machine.FailedAsync(),
-            PreparationStatus.Interrupted => machine.InterruptedAsync(),
-            _ => throw new InvalidOperationException($"Invalid preparation transition from {current} to {next}."),
-        });
+            return;
+        }
+
+        throw new InvalidOperationException($"Invalid {typeof(T).Name} transition from {current} to {next}.");
     }
 
     internal static void Analyze(ManagedIssue previous, ManagedIssue updated)

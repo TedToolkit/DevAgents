@@ -57,14 +57,7 @@ public sealed record ChatProposal(ChatDecision Decision, string PayloadDigest, s
         }
 
         var (before, after) = (Decision.State, next.Decision.State);
-        var validTransition = before switch
-        {
-            ChatDecisionState.Pending => after is ChatDecisionState.Rejected or ChatDecisionState.Superseded or ChatDecisionState.Approved,
-            ChatDecisionState.Approved or ChatDecisionState.Failed => after is ChatDecisionState.Failed or ChatDecisionState.Stale
-                or ChatDecisionState.Reconcile or ChatDecisionState.Completed,
-            ChatDecisionState.Reconcile => after is ChatDecisionState.Reconcile or ChatDecisionState.Completed or ChatDecisionState.Failed,
-            _ => false,
-        };
+        var validTransition = ChatDecisionMachine.Transitions.Allows(before, after);
         var mayApprove = before == ChatDecisionState.Pending && after == ChatDecisionState.Approved;
         if (!validTransition || (mayApprove ? next.ApprovedAt is null : ApprovedAt != next.ApprovedAt)
             || (after != ChatDecisionState.Completed && next.Decision.Issue != Decision.Issue))

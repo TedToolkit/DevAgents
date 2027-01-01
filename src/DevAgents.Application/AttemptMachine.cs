@@ -11,7 +11,7 @@ using TedToolkit.Orchestration.StateMachine;
 
 namespace DevAgents.Application;
 
-[StateMachine<TaskWorkflowAttemptState>]
+[StateMachine<TaskWorkflowAttemptState>(GenerateTransitionMetadata = true)]
 internal sealed partial class AttemptMachine
 {
     [TransitionTo(TaskWorkflowAttemptState.Passed, TaskWorkflowAttemptState.Running)]
