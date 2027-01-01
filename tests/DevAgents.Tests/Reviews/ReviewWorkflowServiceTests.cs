@@ -113,10 +113,7 @@ internal sealed class ReviewWorkflowServiceTests
     public async Task SyncAiReviewTriagePublishWithStaleHeadGeneralFallbackAndReReviewAsync()
     {
         using var fixture = new WorkspaceFixture();
-        var pr = new NativePullRequest(
-            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
-            "feat/review", "development", "head-1", false,
-            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        var pr = CreatePullRequest();
         fixture.PullRequests = [pr,];
         await fixture.RegisterAsync().ConfigureAwait(false);
         var project = fixture.Service.State.Projects.Single().Registration.Identity;
@@ -359,10 +356,7 @@ internal sealed class ReviewWorkflowServiceTests
     public async Task PublicationIsNeverReplayedAfterTimeoutAsync(bool published)
     {
         using var fixture = new WorkspaceFixture();
-        var pr = new NativePullRequest(
-            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
-            "feat/review", "development", "head-1", false,
-            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        var pr = CreatePullRequest();
         fixture.PullRequests = [pr,];
         await fixture.RegisterAsync().ConfigureAwait(false);
         var project = fixture.Service.State.Projects.Single().Registration.Identity;
@@ -433,10 +427,7 @@ internal sealed class ReviewWorkflowServiceTests
     public async Task OnlyPendingReviewResumesAfterRestartAsync(ReviewRoundStage stage, ReviewExecutionStatus expected)
     {
         using var fixture = new WorkspaceFixture();
-        var pr = new NativePullRequest(
-            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
-            "feat/review", "development", "head-1", false,
-            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+        var pr = CreatePullRequest();
         fixture.PullRequests = [pr,];
         await fixture.RegisterAsync().ConfigureAwait(false);
         var project = fixture.Service.State.Projects.Single().Registration.Identity;
@@ -479,6 +470,56 @@ internal sealed class ReviewWorkflowServiceTests
         await Assert.That(saved.Rounds.Count).IsEqualTo(1);
         await Assert.That(agentGateway.StartedCount).IsEqualTo(stage == ReviewRoundStage.Queued ? 1 : 0);
         await Assert.That(providerClient.PublishCount).IsEqualTo(0);
+    }
+
+    private static NativePullRequest CreatePullRequest()
+    {
+        return new(
+            301, 42, "Improve review flow", "PR body", new("https://github.com/owner/repo/pull/42"), "open",
+            "feat/review", "development", "head-1", false,
+            [new(7, "owner"),], [], [], null, DateTimeOffset.UtcNow, new(8, "author1"));
+    }
+
+    [Test]
+    public async Task ExhaustedSnapshotRetriesFailTheQueuedRoundWithoutRunningTheAgentAsync()
+    {
+        using var fixture = new WorkspaceFixture();
+        var pr = CreatePullRequest();
+        fixture.PullRequests = [pr,];
+        await fixture.RegisterAsync().ConfigureAwait(false);
+        var project = fixture.Service.State.Projects.Single().Registration.Identity;
+        var agent = new FakeReviewAgentGateway();
+        var issues = new DevAgents.Application.Issues.ManagedIssueService(
+            fixture.Service, new FileManagedIssueRepository(), new FileTaskRepository(), agent, TimeProvider.System);
+        var provider = new FakeReviewProviderClient() { TransientReads = 3, };
+        using var service = new ReviewWorkflowService(
+            fixture.Service, new FileReviewRoundRepository(), [provider,], agent, issues, TimeProvider.System);
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var states = new List<ReviewExecutionStatus>();
+        service.WorkflowChanged += (_, change) =>
+        {
+            states.Add(change.Status);
+            if (change.Status != ReviewExecutionStatus.Failed)
+            {
+                return;
+            }
+
+            failed.TrySetResult();
+        };
+
+        await service.StartReviewAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+        var saved = await service.ReadStateAsync(project, pr, CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(states.SequenceEqual([
+            ReviewExecutionStatus.Queued, ReviewExecutionStatus.Running,
+            ReviewExecutionStatus.Queued, ReviewExecutionStatus.Running,
+            ReviewExecutionStatus.Queued, ReviewExecutionStatus.Running,
+            ReviewExecutionStatus.Failed,
+        ])).IsTrue();
+        await Assert.That(saved.ExecutionStatus).IsEqualTo(ReviewExecutionStatus.Failed);
+        await Assert.That(saved.Rounds.Single().Diagnostic).IsEqualTo("temporary snapshot timeout");
+        await Assert.That(agent.StartedCount).IsEqualTo(0);
     }
 
     private sealed class FakeReviewProviderClient : IReviewProviderClient

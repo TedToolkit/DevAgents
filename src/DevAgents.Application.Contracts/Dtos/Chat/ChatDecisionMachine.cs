@@ -12,9 +12,7 @@ using static DevAgents.Application.Contracts.Dtos.ChatDecisionState;
 namespace DevAgents.Application.Contracts.Dtos;
 
 [TransitionGraph<ChatDecisionState>]
-[TransitionTo(Approved, Pending)]
-[TransitionTo(Rejected, Pending)]
-[TransitionTo(Superseded, Pending)]
+[TransitionFrom(Pending, Approved, Rejected, Superseded)]
 [TransitionTo(Stale, Approved, Failed)]
 [TransitionTo(Reconcile, Approved, Failed, Reconcile)]
 [TransitionTo(Failed, Approved, Failed, Reconcile)]

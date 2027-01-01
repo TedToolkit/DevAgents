@@ -15,17 +15,7 @@ internal static class Lifecycle
     {
         var trigger = TaskTransitions.ControlTrigger(state, action)
             ?? throw new InvalidOperationException($"Cannot {action} a Task in {state}.");
-        return Advance(state, trigger);
-    }
-
-    internal static TaskDisplayStatus Advance(TaskDisplayStatus state, LifecycleTrigger trigger)
-    {
         return TaskMachine.GetDestination(state, trigger);
-    }
-
-    internal static ReviewExecutionStatus Advance(ReviewExecutionStatus state, LifecycleTrigger trigger)
-    {
-        return ReviewMachine.GetDestination(state, trigger);
     }
 
     internal static TaskWorkflowAttemptState Finish(TaskWorkflowAttemptState current, TaskWorkflowAttemptState outcome)

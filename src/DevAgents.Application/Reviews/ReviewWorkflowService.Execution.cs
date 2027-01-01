@@ -294,11 +294,12 @@ public sealed partial class ReviewWorkflowService : IDisposable
         }
 
         var state = await ReadStateAsync(project, pullRequest, cancellationToken).ConfigureAwait(false);
-        if (state.LatestRound is { } round && ReviewTransitions.Allows(state.ExecutionStatus, LifecycleTrigger.Cancel))
+        if (state.LatestRound is { } round
+            && ReviewMachine.TryGetDestination(ReviewTransitions.Status(round.Stage), LifecycleTrigger.Cancel, out var target))
         {
             var cancelledRound = round with
             {
-                Stage = Advance(round.Stage, LifecycleTrigger.Cancel),
+                Stage = ToRoundStage(target),
                 UpdatedAt = _time.GetUtcNow(),
                 WorktreePath = null,
             };
@@ -309,7 +310,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                 location.ProjectStateId,
                 project,
                 pullRequest.Number,
-                ReviewExecutionStatus.Cancelled,
+                target,
                 cancelledRound.RoundNumber,
                 "Review cancelled.",
                 hasIsolatedWorktree: false);
@@ -355,7 +356,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
             var providerToken = await RequireProjectTokenAsync(project, token).ConfigureAwait(false);
             var client = ResolveClient(project.Provider);
             var currentUser = ResolveCurrentAccount(project);
-            var progress = new ReviewMachine(state.ExecutionStatus);
+            var progress = state.ExecutionStatus;
             var snapshot = await ReadRetry.ExecuteAsync(async () =>
             {
                 acquired = await _reviewGate.AcquireAsync(token).ConfigureAwait(false);
@@ -364,8 +365,8 @@ public sealed partial class ReviewWorkflowService : IDisposable
                     throw new OperationCanceledException(token);
                 }
 
-                progress.Dispatch();
-                PublishSummary(projectStateId, project, pullRequest.Number, progress.State, roundNumber,
+                progress = ReviewMachine.GetDestination(progress, LifecycleTrigger.Dispatch);
+                PublishSummary(projectStateId, project, pullRequest.Number, progress, roundNumber,
                     "Syncing PR/MR snapshot...", !string.IsNullOrWhiteSpace(round.WorktreePath));
                 return await client.FetchSnapshotAsync(project, pullRequest.Number, providerToken, currentUser, token)
                     .ConfigureAwait(false);
@@ -373,8 +374,8 @@ public sealed partial class ReviewWorkflowService : IDisposable
             {
                 _reviewGate.Release();
                 acquired = false;
-                progress.Defer();
-                PublishSummary(projectStateId, project, pullRequest.Number, progress.State, roundNumber,
+                progress = ReviewMachine.GetDestination(progress, LifecycleTrigger.Defer);
+                PublishSummary(projectStateId, project, pullRequest.Number, progress, roundNumber,
                     "Waiting to retry snapshot sync.", !string.IsNullOrWhiteSpace(round.WorktreePath));
             }).ConfigureAwait(false);
             if (!snapshot.IsAvailable)
@@ -446,7 +447,6 @@ public sealed partial class ReviewWorkflowService : IDisposable
         {
             var isCancel = active.StopReason == ReviewControlAction.Cancel;
             var trigger = isCancel ? LifecycleTrigger.Cancel : LifecycleTrigger.Pause;
-            var targetStatus = isCancel ? ReviewExecutionStatus.Cancelled : ReviewExecutionStatus.Paused;
 
             if (isCancel && _worktrees is not null)
             {
@@ -454,33 +454,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                     .ConfigureAwait(false);
             }
 
-            var state = await ReadStateAsync(project, pullRequest, CancellationToken.None).ConfigureAwait(false);
-            if (state.Rounds.FirstOrDefault(r => r.RoundNumber == roundNumber) is { } current
-                && ReviewTransitions.Allows(ReviewTransitions.Status(current.Stage), trigger))
-            {
-                var stopped = current with
-                {
-                    Stage = Advance(current.Stage, trigger),
-                    UpdatedAt = _time.GetUtcNow(),
-                    WorktreePath = isCancel ? null : current.WorktreePath,
-                };
-                state = ReplaceRound(state, stopped);
-                await _repository.SaveAsync(projectStateId, project, checkout, state, CancellationToken.None)
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                return;
-            }
-
-            PublishSummary(
-                projectStateId,
-                project,
-                pullRequest.Number,
-                targetStatus,
-                roundNumber,
-                isCancel ? "Review cancelled." : "Review paused.",
-                hasIsolatedWorktree: !isCancel);
+            await StopRoundAsync(trigger, isCancel ? "Review cancelled." : "Review paused.").ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or JsonException
             or IOException or HttpRequestException or NotSupportedException or UnauthorizedAccessException
@@ -491,33 +465,7 @@ public sealed partial class ReviewWorkflowService : IDisposable
                 LogAiReviewFailed(_logger, ex, pullRequest.Number, roundNumber);
             }
 
-            var state = await ReadStateAsync(project, pullRequest, CancellationToken.None).ConfigureAwait(false);
-            if (state.Rounds.FirstOrDefault(r => r.RoundNumber == roundNumber) is { } current
-                && ReviewTransitions.Allows(ReviewTransitions.Status(current.Stage), LifecycleTrigger.Fail))
-            {
-                var failed = current with
-                {
-                    Stage = Advance(current.Stage, LifecycleTrigger.Fail),
-                    UpdatedAt = _time.GetUtcNow(),
-                    Diagnostic = ex.Message,
-                };
-                state = ReplaceRound(state, failed);
-                await _repository.SaveAsync(projectStateId, project, checkout, state, CancellationToken.None)
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                return;
-            }
-
-            PublishSummary(
-                projectStateId,
-                project,
-                pullRequest.Number,
-                ReviewExecutionStatus.Failed,
-                roundNumber,
-                ex.Message,
-                hasIsolatedWorktree: false);
+            await StopRoundAsync(LifecycleTrigger.Fail, ex.Message).ConfigureAwait(false);
         }
         finally
         {
@@ -528,6 +476,28 @@ public sealed partial class ReviewWorkflowService : IDisposable
 
             _activeRuns.TryRemove(key, out _);
             active.Cts.Dispose();
+        }
+
+        async Task StopRoundAsync(LifecycleTrigger trigger, string message)
+        {
+            var state = await ReadStateAsync(project, pullRequest, CancellationToken.None).ConfigureAwait(false);
+            var current = state.Rounds.FirstOrDefault(r => r.RoundNumber == roundNumber);
+            if (current is null || !ReviewMachine.TryGetDestination(ReviewTransitions.Status(current.Stage), trigger, out var target))
+            {
+                return;
+            }
+
+            var stopped = current with
+            {
+                Stage = ToRoundStage(target),
+                UpdatedAt = _time.GetUtcNow(),
+                WorktreePath = trigger == LifecycleTrigger.Cancel ? null : current.WorktreePath,
+                Diagnostic = trigger == LifecycleTrigger.Fail ? message : current.Diagnostic,
+            };
+            state = ReplaceRound(state, stopped);
+            await _repository.SaveAsync(projectStateId, project, checkout, state, CancellationToken.None).ConfigureAwait(false);
+            PublishSummary(projectStateId, project, pullRequest.Number, target, roundNumber, message,
+                hasIsolatedWorktree: trigger == LifecycleTrigger.Pause);
         }
     }
 

@@ -45,10 +45,15 @@ public sealed partial class ReviewWorkflowService
         // A manually synchronized snapshot can be triaged without an AI run.
         if (current == ReviewRoundStage.Synced && trigger == LifecycleTrigger.Publish)
         {
-            status = Lifecycle.Advance(status, LifecycleTrigger.FinishReview);
+            status = ReviewMachine.GetDestination(status, LifecycleTrigger.FinishReview);
         }
 
-        return Lifecycle.Advance(status, trigger) switch
+        return ToRoundStage(ReviewMachine.GetDestination(status, trigger));
+    }
+
+    private static ReviewRoundStage ToRoundStage(ReviewExecutionStatus status)
+    {
+        return status switch
         {
             ReviewExecutionStatus.Queued => ReviewRoundStage.Queued,
             ReviewExecutionStatus.Running => ReviewRoundStage.RunningAiReview,
