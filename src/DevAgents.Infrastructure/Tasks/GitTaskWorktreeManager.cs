@@ -201,7 +201,7 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
         var normalizedAllowed = allowedPaths
             ?.Where(item => !string.IsNullOrWhiteSpace(item))
             .Select(NormalizeRelativePath)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(StringComparer.Ordinal);
 
         foreach (var raw in changedFiles)
         {
@@ -267,7 +267,8 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
 
     private static string NormalizeRelativePath(string path)
     {
-        return path.Replace('\\', '/').Trim().TrimStart('.', '/');
+        var relative = path.Replace(Path.DirectorySeparatorChar, '/');
+        return relative.StartsWith("./", StringComparison.Ordinal) ? relative[2..] : relative;
     }
 
     internal static async Task<IReadOnlyList<string>> ListWorkingTreeChangesAsync(
@@ -290,17 +291,17 @@ public sealed partial class GitTaskWorktreeManager : ITaskWorktreeManager
                 continue;
             }
 
+            // Porcelain v1 with -z reports the destination first. Only renames also change the source.
             var code = entry[..2];
-            var path = entry[3..];
-            if (code.Contains('R', StringComparison.Ordinal) || code.Contains('C', StringComparison.Ordinal))
+            paths.Add(NormalizeRelativePath(entry[3..]));
+            if (code.Contains('R', StringComparison.Ordinal))
             {
-                if (i + 1 < entries.Length)
-                {
-                    path = entries[++i];
-                }
+                paths.Add(NormalizeRelativePath(entries[++i]));
             }
-
-            paths.Add(NormalizeRelativePath(path));
+            else if (code.Contains('C', StringComparison.Ordinal))
+            {
+                i++;
+            }
         }
 
         return paths.Distinct(StringComparer.Ordinal).ToArray();

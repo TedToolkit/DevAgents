@@ -163,10 +163,10 @@ public sealed partial class WorkspaceService
 
     internal async Task<TaskWorkspaceContext> CaptureTaskContextAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, CancellationToken cancellationToken, string? expectedTarget = null,
-        string? dispatchTarget = null)
+        string? dispatchTarget = null, TaskDispatchSources? dispatchSources = null)
     {
         var contexts = await CaptureTaskContextsAsync(identity, selection, cancellationToken, expectedTarget is not null,
-            dispatchTarget)
+            dispatchTarget, dispatchSources)
             .ConfigureAwait(false);
         if (contexts.Count != 1 || (expectedTarget is not null && contexts[0].Target.Branch != expectedTarget))
         {
@@ -340,11 +340,10 @@ public sealed partial class WorkspaceService
             }
 
             var discussions = new Dictionary<long, NativeIssueDiscussion>();
-            var freshBySelection = fresh.ToDictionary(item => item.Reference);
-            foreach (var selection in sourceSelections.Distinct())
+            var freshById = fresh.ToDictionary(item => item.Issue.Id);
+            foreach (var id in sourceSelections.Select(item => item.IssueId).Distinct())
             {
-                if (!freshBySelection.TryGetValue(selection, out var observed)
-                    || discussions.ContainsKey(observed.Issue.Id))
+                if (!freshById.TryGetValue(id, out var observed))
                 {
                     continue;
                 }
@@ -362,17 +361,18 @@ public sealed partial class WorkspaceService
             var registration = snapshot.Registration;
             var slot = snapshot.Slot;
             var directory = authority.Directory;
-            return new TaskProjectReadSnapshot(workspaceId, registration.ProjectStateId, directory, (selection, targetBranch) =>
+            return new TaskProjectReadSnapshot(discussions, (task, data) =>
             {
-                ArgumentNullException.ThrowIfNull(selection);
-                if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
+                var selection = task.Current.Sources.Select(item => item.Source).ToArray();
+                if (selection.Length == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Length)
                 {
                     throw new InvalidOperationException("Select one or more distinct eligible Issues.");
                 }
 
-                SelectedSources(cachedIssues, selection);
-                var sources = SelectSources(fresh, selection);
-                if (!branches.TryGetValue(targetBranch, out var branch))
+                var dispatch = data is null ? null : TaskDispatchSources.Create(task, data, registration);
+                SelectedSources(cachedIssues, selection, dispatch);
+                var sources = SelectSources(fresh, selection, dispatch);
+                if (!branches.TryGetValue(task.Current.TargetBranch, out var branch))
                 {
                     throw new InvalidOperationException("The target branch cannot be verified.");
                 }
@@ -382,16 +382,15 @@ public sealed partial class WorkspaceService
                     throw new InvalidOperationException(diagnostic);
                 }
 
-                var context = new TaskWorkspaceContext(workspaceId, root, registration, slot,
-                    fingerprint, credentialId, directory, sources, branch, defaultBranch);
-                return (context, branch, discussions);
+                return new TaskWorkspaceContext(workspaceId, root, registration, slot,
+                    fingerprint, credentialId, directory, sources, branch, defaultBranch, dispatch);
             });
         }, cancellationToken);
     }
 
     internal Task<IReadOnlyList<TaskWorkspaceContext>> CaptureTaskContextsAsync(RepositoryIdentity identity,
         IReadOnlyList<TaskIssueSelection> selection, in CancellationToken cancellationToken, bool groupByIssueBranch = true,
-        string? dispatchTarget = null, BulkIssueGroup? bulk = null)
+        string? dispatchTarget = null, TaskDispatchSources? dispatchSources = null, BulkIssueGroup? bulk = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         if (selection.Count == 0 || selection.Select(item => item.IssueId).Distinct().Count() != selection.Count)
@@ -412,7 +411,7 @@ public sealed partial class WorkspaceService
                 selection = bulk.Revalidate(selection, fresh, IssueSyncState.Fresh, authority.Repository.DefaultBranch);
             }
 
-            var sources = SelectSources(fresh, selection);
+            var sources = SelectSources(fresh, selection, dispatchSources);
             var groups = sources.GroupBy(source => groupByIssueBranch
                 ? IssueTargetBranch.Resolve(source.Issue, authority.Repository.DefaultBranch)
                 : (dispatchTarget ?? authority.Repository.DefaultBranch, null));
@@ -428,7 +427,7 @@ public sealed partial class WorkspaceService
                     snapshot.Slot,
                     AuthorityFingerprint(authority.Connection, authority.Credential),
                     authority.Connection.CredentialId, authority.Directory, group.ToArray(), target,
-                    groupByIssueBranch || dispatchTarget is not null ? authority.Repository.DefaultBranch : null));
+                    groupByIssueBranch || dispatchTarget is not null ? authority.Repository.DefaultBranch : null, dispatchSources));
             }
 
             return contexts;
@@ -444,7 +443,7 @@ public sealed partial class WorkspaceService
                 return;
             }
 
-            SelectedSources(snapshot.CachedIssues, selection);
+            SelectedSources(snapshot.CachedIssues, selection, dispatchSources);
         });
     }
 
@@ -701,7 +700,8 @@ public sealed partial class WorkspaceService
 
             await commit(cancellation).ConfigureAwait(false);
             return true;
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken, dispatch && context.Sources.All(source =>
+            discussions?.Any(item => item.IsAvailable && item.Source == source.Reference) == true)).ConfigureAwait(false);
     }
 
     internal Task<IReadOnlyDictionary<long, NativeIssueDiscussion>> ReadTaskDiscussionsAsync(TaskWorkspaceContext context,
@@ -717,7 +717,7 @@ public sealed partial class WorkspaceService
             }
 
             return discussions;
-        }, cancellationToken);
+        }, cancellationToken, dispatch);
     }
 
     private async Task<NativeIssueDiscussion> ReadDiscussionAsync(RepositoryIdentity project, NativeIssue issue,
@@ -746,7 +746,7 @@ public sealed partial class WorkspaceService
 
     private async Task<T> WithTaskAuthorityAsync<T>(TaskWorkspaceContext context,
         Func<string, IReadOnlyList<ObservedIssue>, CancellationToken, Task<T>> action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool verifyDispatchSources = false)
     {
         var (registration, connection) = await CaptureTaskAuthoritySnapshotAsync(context, cancellationToken).ConfigureAwait(false);
         var catalogClaim = await _connections.ClaimAsync(cancellationToken).ConfigureAwait(false);
@@ -779,7 +779,8 @@ public sealed partial class WorkspaceService
             .ListIssuesAsync(registration.Identity.ApiBaseUri, registration.Identity.RepositoryId, token, cancellationToken)
             .ConfigureAwait(false);
         var fresh = IssueIntake.Observe(issues, registration);
-        var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray());
+        var sources = SelectSources(fresh, context.Sources.Select(item => item.Reference).ToArray(),
+            verifyDispatchSources ? context.DispatchSources : null);
         if (context.RepositoryDefaultBranch is not null && sources.Any(source =>
                 IssueTargetBranch.Resolve(source.Issue, repository.DefaultBranch) != (context.Target.Branch, null)))
         {
@@ -933,17 +934,19 @@ public sealed partial class WorkspaceService
         }
     }
 
-    private static void SelectedSources(IssueObservation observation, IReadOnlyList<TaskIssueSelection> selection)
+    private static void SelectedSources(IssueObservation observation, IReadOnlyList<TaskIssueSelection> selection,
+        TaskDispatchSources? dispatchSources = null)
     {
         if (observation.State != IssueSyncState.Fresh)
         {
             throw new InvalidOperationException("Refresh the native Issues before preparing Tasks.");
         }
 
-        SelectSources(observation.Issues, selection);
+        SelectSources(observation.Issues, selection, dispatchSources);
     }
 
-    private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection)
+    private static ObservedIssue[] SelectSources(IReadOnlyList<ObservedIssue> issues, IReadOnlyList<TaskIssueSelection> selection,
+        TaskDispatchSources? dispatchSources = null)
     {
         return selection.OrderBy(item => item.IssueId).Select(item =>
         {
@@ -954,8 +957,18 @@ public sealed partial class WorkspaceService
                 throw new TaskSourceChangedException($"Issue #{source.Issue.Number} is closed. Select an open Issue.");
             }
 
-            return source.Revision == item.Revision ? source
-                : throw new TaskSourceChangedException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
+            if (source.Revision == item.Revision && dispatchSources is null)
+            {
+                return source;
+            }
+
+            // Keep the prepared identity for discussion verification. Never update persisted evidence here.
+            if (dispatchSources?.Match(item, source) is { } previous)
+            {
+                return previous;
+            }
+
+            throw new TaskSourceChangedException($"Issue #{source.Issue.Number} changed. Refresh and select the updated Issue.");
         }).ToArray();
     }
 

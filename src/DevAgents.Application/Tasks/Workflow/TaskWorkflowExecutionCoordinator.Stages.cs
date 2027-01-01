@@ -442,6 +442,7 @@ public sealed partial class TaskWorkflowExecutionCoordinator
         RaiseWorkflowChanged(projectStateId, project, task.Id, reviewStage.Title, "Reviewing candidate...");
 
         var contextMap = BuildContextMap(project, task.Current.TargetBranch, candidateSha, ProjectContextRole.Reviewer);
+        contextMap += await SourceContextAsync(projectStateId, project, checkout, task, cancellationToken).ConfigureAwait(false);
         var prompt = TaskReviewPromptBuilder.Build(
             task.Current, candidateSha, verificationSummary, diffStat, diffContent, contextMap, outputLanguage,
             workflow.LatestOwnerFeedback);

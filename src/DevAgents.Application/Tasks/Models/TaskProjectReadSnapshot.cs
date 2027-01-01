@@ -6,28 +6,29 @@
 // -----------------------------------------------------------------------
 
 using DevAgents.Application.Contracts.Dtos;
-using DevAgents.Application.Workspaces;
+using DevAgents.Application.Issues;
 
 namespace DevAgents.Application.Tasks;
 
 internal sealed class TaskProjectReadSnapshot(
-    Guid workspaceId,
-    Guid projectStateId,
-    string workingDirectory,
-    Func<IReadOnlyList<TaskIssueSelection>, string, (TaskWorkspaceContext Context, TaskBranchContext Branch,
-        IReadOnlyDictionary<long, NativeIssueDiscussion> Discussions)> resolver)
+    IReadOnlyDictionary<long, NativeIssueDiscussion> discussions,
+    Func<PreparedTask, TaskProjectData?, TaskWorkspaceContext> resolve)
 {
-    public Guid WorkspaceId { get; } = workspaceId;
-
-    public Guid ProjectStateId { get; } = projectStateId;
-
-    public string WorkingDirectory { get; } = workingDirectory;
-
-    public (TaskWorkspaceContext Context, TaskBranchContext Branch,
-        IReadOnlyDictionary<long, NativeIssueDiscussion> Discussions) ResolveTask(
-        IReadOnlyList<TaskIssueSelection> selection,
-        string targetBranch)
+    public (TaskWorkspaceContext Context, IReadOnlyDictionary<long, NativeIssueDiscussion> Discussions) ResolveTask(
+        PreparedTask task, TaskProjectData? data)
     {
-        return resolver(selection, targetBranch);
+        var context = resolve(task, data);
+
+        // Only after matching the live Issue, bind its live comments to the same frozen source used at dispatch.
+        var verified = new Dictionary<long, NativeIssueDiscussion>();
+        foreach (var source in context.Sources)
+        {
+            var discussion = discussions[source.Issue.Id];
+            verified.Add(source.Issue.Id, discussion.IsAvailable && discussion.Source != source.Reference
+                ? IssueDiscussionEvidence.Create(source.Reference, discussion.Author, discussion.Comments)
+                : discussion);
+        }
+
+        return (context, verified);
     }
 }

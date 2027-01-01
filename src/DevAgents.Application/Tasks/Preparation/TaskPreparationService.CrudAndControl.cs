@@ -260,7 +260,7 @@ public sealed partial class TaskPreparationService
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(edit);
-        var (location, _) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
+        var (location, registration) = await ResolveLocalProjectLocationAsync(root, projectStateId, project, cancellationToken)
             .ConfigureAwait(false);
 
         if (edit.ConfirmationAnswers is { } answers)
@@ -356,6 +356,16 @@ public sealed partial class TaskPreparationService
             {
                 throw new InvalidOperationException("The selected Project changed. Reopen the Task before editing.");
             }
+        }
+
+        if (managedIssues is not null && edit.ConfirmationAnswers is { Count: > 0, } && edit.Context == task.Current.Context
+            && !TaskDefinitionEditing.HasChanges(task.Current, definition with { Context = task.Current.Context, }))
+        {
+            await VerifyPreparedSourcesAsync(location, registration, task, claim.Data, cancellationToken,
+                (verified, token) => claim.AdmitAsync(VerifiedTaskAdmission.CreateHumanRevision(claim.Data, task, definition, scope,
+                    TaskRevisionProof.ContextDigest(verified, task, verified.Target), time.GetUtcNow(), inPlaceDraft: coalesce), token))
+                .ConfigureAwait(false);
+            return;
         }
 
         var (context, branch) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
@@ -536,17 +546,16 @@ public sealed partial class TaskPreparationService
             }
 
             TaskWorkspaceContext context;
-            TaskBranchContext target;
             IReadOnlyDictionary<long, NativeIssueDiscussion>? discussions = null;
             if (snapshot is not null && task.Current.Sources.Count > 0)
             {
-                (context, target, discussions) = snapshot.ResolveTask(
-                    task.Current.Sources.Select(item => item.Source).ToArray(),
-                    task.Current.TargetBranch);
+                var resolved = snapshot.ResolveTask(task, managedIssues is null ? null : data);
+                context = resolved.Context;
+                discussions = resolved.Discussions;
             }
             else
             {
-                (context, target) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
+                (context, _) = await CaptureTaskTargetAsync(location, project, task, cancellationToken).ConfigureAwait(false);
             }
 
             if ((context.WorkspaceId, context.Registration.ProjectStateId, context.WorkingDirectory) != location)
@@ -555,13 +564,13 @@ public sealed partial class TaskPreparationService
             }
 
             // A moving branch head is resolved at dispatch. The Prepare receipt remains immutable.
-            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken, cachedIssues)
-                .ConfigureAwait(false);
+            var definitions = await CurrentTaskDefinitionsAsync(project, task.Current, data, true, cancellationToken,
+                cachedIssues, context.DispatchSources).ConfigureAwait(false);
             if (managedIssues is not null && definitions is not null)
             {
                 if (cachedIssues is not null && discussions is not null)
                 {
-                    ManagedIssueService.ValidateCurrent(context, definitions, cachedIssues, discussions);
+                    ManagedIssueService.ValidateCurrent(context, definitions, cachedIssues, discussions, dispatch: true);
                 }
                 else
                 {
@@ -581,7 +590,7 @@ public sealed partial class TaskPreparationService
 
     private async Task<IReadOnlyList<IssueDefinition>?> CurrentTaskDefinitionsAsync(RepositoryIdentity project, TaskDefinition task,
         TaskProjectData data, bool requireExactVersion, CancellationToken cancellationToken,
-        IReadOnlyList<ManagedIssue>? cachedIssues = null)
+        IReadOnlyList<ManagedIssue>? cachedIssues = null, TaskDispatchSources? dispatch = null)
     {
         if (managedIssues is null)
         {
@@ -598,7 +607,8 @@ public sealed partial class TaskPreparationService
                 issue = await managedIssues.ReadDetailAsync(project, issue.Id, cancellationToken).ConfigureAwait(false);
             }
 
-            if (issue?.Current is not { } definition || issue.IsStale || definition.Source != source.Source)
+            if (issue?.Current is not { } definition || definition.Source != source.Source
+                || !ManagedIssueService.IsCurrentForTask(issue, dispatch))
             {
                 throw new TaskSourceChangedException("A source Issue Definition is missing, stale, or requires clarification.");
             }

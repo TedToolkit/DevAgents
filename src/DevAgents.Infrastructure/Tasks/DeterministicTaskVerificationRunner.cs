@@ -341,7 +341,7 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             var redReason = process.ExitCode == 0
                 ? "Red tests passed unexpectedly. They must fail on a behavioral assertion before Green."
                 : $"Verification exited with code {process.ExitCode} without reliable evidence of a failed assertion.";
-            var testErrors = TestBuildErrors(request.WorktreePath, stdout, stderr, testPaths ?? []);
+            var testErrors = ChangedFileBuildErrors(request.WorktreePath, stdout, stderr, testPaths ?? []);
             return new(false, redReason, artifactRef, testErrors ?? FailureDigestExtractor.Extract(stdout, stderr),
                 CanRepairTestBuild: process.ExitCode != 0 && testErrors is not null);
         }
@@ -351,7 +351,14 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             return new(true, $"Verification script `{scriptRelative}` passed.", artifactRef);
         }
 
-        var digest = FailureDigestExtractor.Extract(stdout, stderr);
+        if (request.IsSliceCheck && request.Profile == TaskWorkflowProfile.CodeTdd
+            && request.CodeRepairPaths is { Count: > 0, } changed
+            && ChangedFileBuildErrors(request.WorktreePath, stdout, stderr, changed) is { } errors)
+        {
+            return new(false, "The implementation did not compile.", artifactRef, errors, CanRepairCodeBuild: true);
+        }
+
+        var digest = BuildDiagnostics(stdout, stderr) ?? FailureDigestExtractor.Extract(stdout, stderr);
         return new(false, $"Verification script `{scriptRelative}` failed (exit code {process.ExitCode}).",
             artifactRef, digest);
     }
@@ -448,24 +455,14 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
             || name.EndsWith(".spec", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string? TestBuildErrors(string worktree, string stdout, string stderr, IReadOnlyList<string> testPaths)
+    internal static string? ChangedFileBuildErrors(string worktree, string stdout, string stderr, IReadOnlyList<string> changed)
     {
         var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var paths = testPaths.Select(path => Path.GetFullPath(path, worktree)).ToHashSet(comparer);
-        var errors = (stderr + "\n" + stdout).Split('\n')
-            .Where(line => BuildError().IsMatch(line) && TestLocation().Match(line) is { Success: true, } location
-                && IsChangedTest(location.Groups[1].Value))
-            .Distinct(StringComparer.Ordinal).Take(10).ToArray();
-        if (errors.Length == 0)
-        {
-            return null;
-        }
+        var paths = changed.Select(path => Path.GetFullPath(path, worktree)).ToHashSet(comparer);
+        return BuildDiagnostics(stdout, stderr, IsChangedFile);
 
-        var digest = string.Join('\n', errors);
-        return digest[..Math.Min(digest.Length, 4000)];
-
-        bool IsChangedTest(string path)
+        bool IsChangedFile(string path)
         {
             try
             {
@@ -478,11 +475,42 @@ public sealed partial class DeterministicTaskVerificationRunner : ITaskVerificat
         }
     }
 
+    internal static string? BuildDiagnostics(string stdout, string stderr, Func<string, bool>? include = null)
+    {
+        var errors = (stderr + "\n" + stdout).Split('\n')
+            .Where(line => BuildError().IsMatch(line) && DiagnosticLocation().Match(line) is { Success: true, } location
+                && (include is null || include(location.Groups[1].Value)))
+            .Distinct(StringComparer.Ordinal).Take(200).ToArray();
+        if (errors.Length == 0)
+        {
+            return null;
+        }
+
+        var digest = string.Join('\n', errors);
+        if (digest.Length > 4000)
+        {
+            // Keep distinct diagnostics visible even with long worktree paths and repeated analyzer links.
+            var compact = errors.Select(line =>
+            {
+                var path = DiagnosticLocation().Match(line).Groups[1].Value;
+                var message = line[(line.IndexOf(path, StringComparison.Ordinal) + path.Length)..];
+                var suffix = message.IndexOf(" [", StringComparison.Ordinal);
+                var link = message.IndexOf(" (https://", StringComparison.Ordinal);
+                var end = Math.Min(suffix < 0 ? message.Length : suffix, link < 0 ? message.Length : link);
+                return Path.GetFileName(path) + message[..end];
+            }).ToArray();
+            digest = string.Join('\n', compact.DistinctBy(line => BuildError().Match(line).Value)
+                .Concat(compact).Distinct(StringComparer.Ordinal));
+        }
+
+        return digest[..Math.Min(digest.Length, 4000)];
+    }
+
     [GeneratedRegex(@"\berror [a-z]+\d+:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BuildError();
 
     [GeneratedRegex(@"^\s*(.+)\(\d+,\d+\):\s+error ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex TestLocation();
+    private static partial Regex DiagnosticLocation();
 
     internal static bool ConfirmsBehavioralFailure(int exitCode, string stdout, string stderr, IReadOnlyList<string> testPaths)
     {

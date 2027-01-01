@@ -14,4 +14,5 @@ public sealed record TaskVerificationOutcome(
     string? FailureDigest = null,
     bool FromBaselineCache = false,
     IReadOnlyList<string>? VerifiedTestPaths = null,
-    bool CanRepairTestBuild = false);
+    bool CanRepairTestBuild = false,
+    bool CanRepairCodeBuild = false);

@@ -473,25 +473,44 @@ public sealed class CodexAgentRuntime(
         CodexThread? resumedThread = null;
         if (!string.IsNullOrWhiteSpace(activeThreadId))
         {
-            try
+            var options = new ThreadResumeOptions()
             {
-                resumedThread = await codex.ResumeThreadAsync(new ThreadResumeOptions()
+                ThreadId = activeThreadId,
+                Model = threadModel,
+                ModelProvider = PROVIDER,
+                Cwd = request.WorkingDirectory,
+                ApprovalPolicy = CodexApprovalPolicy.Never,
+                Sandbox = sandbox,
+                DeveloperInstructions = developerInstructions,
+            };
+
+            for (var attempt = 0; ; attempt++)
+            {
+                try
                 {
-                    ThreadId = activeThreadId,
-                    Model = threadModel,
-                    ModelProvider = PROVIDER,
-                    Cwd = request.WorkingDirectory,
-                    ApprovalPolicy = CodexApprovalPolicy.Never,
-                    Sandbox = sandbox,
-                    DeveloperInstructions = developerInstructions,
-                }, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested
-                && (exception is CodexAppServerRequestFailedException
-                    || (writable && !request.IsInteractive && IsArchivedThreadError(exception, activeThreadId))))
-            {
-                // A preceding Task stage may have archived its thread. Keep the worktree and start a fresh turn.
-                resumedThread = null;
+                    resumedThread = await codex.ResumeThreadAsync(options, cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception exception) when (writable && !request.IsInteractive
+                    && IsBusyThreadError(exception, activeThreadId))
+                {
+                    // Resume only. Starting a different writer could race a still-running turn in the same worktree.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (attempt >= 3)
+                    {
+                        return new AgentRunResult(Kind, request.Preference.ModelId, request.Preference.ReasoningEffort,
+                            null, null, AgentRunStatus.Failed, true, null, [], exception.Message);
+                    }
+
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 << attempt), time, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                    && (exception is CodexAppServerRequestFailedException
+                        || (writable && !request.IsInteractive && IsArchivedThreadError(exception, activeThreadId))))
+                {
+                    // A preceding Task stage may have archived its thread. Keep the worktree and start a fresh turn.
+                    break;
+                }
             }
         }
 
@@ -936,6 +955,12 @@ public sealed class CodexAgentRuntime(
         }
     }
 
+    private static bool IsBusyThreadError(Exception exception, string sessionId)
+    {
+        return exception.GetType().FullName == "JKToolKit.CodexSDK.Infrastructure.JsonRpc.JsonRpcRemoteException"
+            && exception.Message == $"-32600: thread {sessionId} already has an active writer";
+    }
+
     private static bool IsArchivedThreadError(Exception exception, string sessionId)
     {
         // The SDK exposes this resume failure through an internal JSON-RPC exception.
@@ -1010,6 +1035,14 @@ public sealed class CodexAgentRuntime(
         var launch = CodexLaunch.FromFileName(CodexInstallation.Resolve(options.Executable))
             .WithArgs([.. options.PrefixArguments, "-c", "model_provider=\"openai\"", .. tempPolicy, "app-server",])
             .WithWorkingDirectory(workingDirectory)
+
+            // The standalone server is a new client. It cannot reuse a parent's registered desktop session.
+            .WithEnvironment("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "devagents")
+            .WithEnvironment("CODEX_WINDOWS_REGISTERED_CORE", "")
+            .WithEnvironment("CODEX_APP_RUNTIME_CLI_PATH", "")
+            .WithEnvironment("CODEX_APP_TOOLS_PIPE_PATH", "")
+            .WithEnvironment("CODEX_MCP_PARENT_BINDING", "")
+            .WithEnvironment("CODEX_MCP_PARENT_PID", "")
             .WithEnvironment("OPENAI_API_KEY", "")
             .WithEnvironment("CODEX_API_KEY", "")
             .WithEnvironment("GITHUB_TOKEN", "")

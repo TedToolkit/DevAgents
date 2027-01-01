@@ -35,12 +35,16 @@ internal sealed class CodexProtocolFixture : IDisposable
         }
         Log @{
             method='fixture/environment'
+            originator=$env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE
+            inheritsDesktop=(@($env:CODEX_WINDOWS_REGISTERED_CORE,$env:CODEX_APP_RUNTIME_CLI_PATH,$env:CODEX_APP_TOOLS_PIPE_PATH,
+                $env:CODEX_MCP_PARENT_BINDING,$env:CODEX_MCP_PARENT_PID) -join '' -ne '')
             credentialPresent=(-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($secretName)))
             temp=$env:TEMP
             tmp=$env:TMP
             tmpdir=$env:TMPDIR
             excludeSystemTemp=($args -contains 'sandbox_workspace_write.exclude_slash_tmp=true')
         }
+        $resumeCount = 0
         while ($null -ne ($line = [Console]::ReadLine())) {
             $message = $line | ConvertFrom-Json -AsHashtable
             $method = $message.method
@@ -110,6 +114,14 @@ internal sealed class CodexProtocolFixture : IDisposable
                 }
                 'account/login/cancel' { Reply $id @{status='canceled'} }
                 { $_ -in @('thread/start', 'thread/resume') } {
+                    if ($method -eq 'thread/resume' -and $scenario -like 'writer-*') {
+                        $resumeCount++
+                        if ($scenario -eq 'writer-busy' -or $resumeCount -eq 1) {
+                            $thread = $message.params.threadId
+                            Write-Message @{id=$id;error=@{code=-32600;message="thread $thread already has an active writer"}}
+                            continue
+                        }
+                    }
                     if ($method -eq 'thread/resume' -and $message.params.threadId -like 'resume-error-*') {
                         $thread = $message.params.threadId
                         $code = if ($thread -eq 'resume-error-code') { -32000 } else { -32600 }

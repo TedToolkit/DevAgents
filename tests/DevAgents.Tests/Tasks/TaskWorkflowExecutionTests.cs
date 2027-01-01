@@ -976,6 +976,23 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
+    [Arguments("renamed.md", "README.md")]
+    [Arguments("renamed.md", "renamed.md")]
+    [Arguments(".README.md", "README.md")]
+    public async Task CheckpointRequiresBothPathsOfAStagedRenameAsync(string destination, string allowed)
+    {
+        using var fixture = new WorkspaceFixture();
+        await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
+        await RunGitAsync(fixture.Checkout, ["mv", "README.md", destination,]).ConfigureAwait(false);
+        var manager = new GitTaskWorktreeManager();
+        var result = await manager.CommitCheckpointAsync(fixture.Checkout, "test: change path", [allowed,], false,
+            CancellationToken.None).ConfigureAwait(false);
+        await Assert.That(result.FrameViolation).Contains("outside the planned target files");
+        await Assert.That(result.ChangedFiles).Contains("README.md");
+        await Assert.That(result.ChangedFiles).Contains(destination);
+    }
+
+    [Test]
     public async Task RedRepairOnlyReceivesCompilerErrorsFromChangedTestFilesAsync()
     {
         var root = Path.Combine(Environment.CurrentDirectory, "repo");
@@ -983,8 +1000,26 @@ internal sealed partial class TaskWorkflowExecutionTests
         const string unrelated = "vendor/tests/CalcTests.cs(1,2): error CS1002: ; expected";
         const string external = "../other/tests/CalcTests.cs(1,2): error CS1002: ; expected";
         string[] paths = ["tests/CalcTests.cs",];
-        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, relevant, paths)).IsEqualTo(relevant);
-        await Assert.That(DeterministicTaskVerificationRunner.TestBuildErrors(root, unrelated, external, paths)).IsNull();
+        await Assert.That(DeterministicTaskVerificationRunner.ChangedFileBuildErrors(root, unrelated, relevant, paths)).IsEqualTo(relevant);
+        await Assert.That(DeterministicTaskVerificationRunner.ChangedFileBuildErrors(root, unrelated, external, paths)).IsNull();
+        var repeated = string.Join('\n', Enumerable.Range(1, 20).Select(line =>
+            $"tests/CalcTests.cs({line},3): error CA2007: ConfigureAwait (https://example.com/{new string('x', 250)})"));
+        var digest = DeterministicTaskVerificationRunner.ChangedFileBuildErrors(root, repeated + "\n" + relevant, "", paths);
+        await Assert.That(digest).Contains("error CA2007");
+        await Assert.That(digest).Contains("error TUnitAssertions0015");
+    }
+
+    [Test]
+    public async Task ImplementationDiagnosticsPreserveDistinctAnalyzersAcrossFilesAsync()
+    {
+        var errors = string.Join('\n', Enumerable.Range(1, 30).Select(line =>
+            $"src/Decision.cs({line},3): error RCS1016: Use block body (https://example.com/{new string('x', 250)})"));
+        const string last = "src/Preview.cs(19,28): error CS1002: ; expected";
+        var digest = DeterministicTaskVerificationRunner.BuildDiagnostics(errors + "\n" + last, errors);
+        await Assert.That(digest).Contains("Decision.cs(1,3): error RCS1016");
+        await Assert.That(digest).Contains("Preview.cs(19,28): error CS1002");
+        await Assert.That(digest!.Length).IsLessThanOrEqualTo(4000);
+        await Assert.That(DeterministicTaskVerificationRunner.BuildDiagnostics("Test failed", "")).IsNull();
     }
 
     [Test]
@@ -1016,12 +1051,13 @@ internal sealed partial class TaskWorkflowExecutionTests
     }
 
     [Test]
-    [Arguments(false, false, false)]
-    [Arguments(true, false, false)]
-    [Arguments(false, true, false)]
-    [Arguments(false, false, true)]
+    [Arguments(false, false, false, false)]
+    [Arguments(true, false, false, false)]
+    [Arguments(false, true, false, false)]
+    [Arguments(false, false, true, false)]
+    [Arguments(false, false, false, true)]
     public async Task CodeTddWorkflowRequiresBehavioralRedFailureBeforeGreenAsync(
-        bool ownerRework, bool missingScript, bool retryRefactor)
+        bool ownerRework, bool missingScript, bool retryRefactor, bool unexpectedCommit)
     {
         using var fixture = new WorkspaceFixture() { SetupTreePaths = ["README.md",], };
         await InitializeRealGitRepoAsync(fixture.Checkout).ConfigureAwait(false);
@@ -1034,7 +1070,7 @@ internal sealed partial class TaskWorkflowExecutionTests
                 new WorkspaceScopeOverrides(RequireDeliveryApproval: true), CancellationToken.None).ConfigureAwait(false);
         }
 
-        var reviewRework = !ownerRework && !retryRefactor && !missingScript;
+        var reviewRework = !ownerRework && !retryRefactor && !missingScript && !unexpectedCommit;
         var reviewCalls = 0;
         var runtimeFixture = new RuntimeFixture();
         runtimeFixture.RunHook = (req, _) =>
@@ -1075,6 +1111,21 @@ internal sealed partial class TaskWorkflowExecutionTests
         runtimeFixture.WriteRunHook = async (request, ct) =>
         {
             await Assert.That(request.Prompt).Contains("Leave verification to the harness");
+            if (request.Prompt.StartsWith("Fix only the compiler", StringComparison.Ordinal))
+            {
+                await Assert.That(request.ResumeSessionId).IsEqualTo("developer-3");
+                await Assert.That(request.Prompt).Contains("error RCS1016");
+                var file = Path.Combine(request.WorkingDirectory, "src", "Calc.cs");
+                await File.AppendAllTextAsync(file, "// fixed build\n", ct).ConfigureAwait(false);
+                if (unexpectedCommit)
+                {
+                    await RunGitAsync(request.WorkingDirectory, ["commit", "--allow-empty", "-m", "Unexpected commit",])
+                        .ConfigureAwait(false);
+                }
+
+                return CompletedResult("Fixed the build.") with { SessionId = request.ResumeSessionId, };
+            }
+
             if (request.Prompt.Contains("TDD REFACTOR", StringComparison.Ordinal))
             {
                 refactorRounds++;
@@ -1101,9 +1152,10 @@ internal sealed partial class TaskWorkflowExecutionTests
                 return CompletedResult("No further changes.") with { SessionId = request.ResumeSessionId, };
             }
 
-            if (request.Prompt.Contains("error CS1002", StringComparison.Ordinal))
+            if (request.Prompt.StartsWith("Fix the compiler or analyzer errors", StringComparison.Ordinal))
             {
                 repairs++;
+                await Assert.That(request.Prompt).Contains("error CS1002");
                 await Assert.That(request.ResumeSessionId).IsEqualTo("red-1");
                 await Assert.That(request.Prompt).Contains("test files only");
                 return CompletedResult("Repaired test syntax.") with { SessionId = request.ResumeSessionId, };
@@ -1120,6 +1172,11 @@ internal sealed partial class TaskWorkflowExecutionTests
             if (writeStep == 0)
             {
                 await Assert.That(request.Prompt).Contains("Retry with the same permissions");
+            }
+
+            if (writeStep == 1)
+            {
+                await Assert.That(request.Prompt).Contains("error CS1002");
             }
 
             if (writeStep == 3 && reviewRework)
@@ -1168,7 +1225,7 @@ internal sealed partial class TaskWorkflowExecutionTests
             fixture.SetupTreePaths = ["README.md", "build/verify.ps1",];
         }
 
-        var scripted = new FakeTaskVerificationRunner(retryRefactor);
+        var scripted = new FakeTaskVerificationRunner(retryRefactor || unexpectedCommit);
         ITaskVerificationRunner verifier = missingScript ? new DeterministicTaskVerificationRunner() : scripted;
         using var runtime = runtimeFixture.CreateService();
         var agents = runtimeFixture.CreateWorkflow(runtime);
@@ -1283,12 +1340,29 @@ internal sealed partial class TaskWorkflowExecutionTests
         await Assert.That(redStage.Attempts[0].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
         await Assert.That(redStage.Attempts[1].Actor).IsEqualTo(TaskWorkflowActor.Human);
         await Assert.That(redStage.Attempts[2].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
+        if (unexpectedCommit)
+        {
+            await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.NeedsInput);
+            await Assert.That(greenStage.Attempts[^1].Summary).Contains("HEAD changed during build repair");
+            await Assert.That(scripted.RepairScopes.Count).IsEqualTo(1);
+            return;
+        }
+
         await Assert.That(greenStage.Attempts[^1].State).IsEqualTo(TaskWorkflowAttemptState.Passed);
         var verificationStages = slice.Stages.Where(stage => stage.Kind == TaskWorkflowStageKind.Verification).ToArray();
         await Assert.That(verificationStages.Length).IsEqualTo(2);
         var greenChecks = verificationStages[0].Attempts;
-        await Assert.That(greenChecks.Count).IsEqualTo(reviewRework ? 2 : 1);
-        await Assert.That(greenChecks.All(check => check.State == TaskWorkflowAttemptState.Passed)).IsTrue();
+        await Assert.That(greenChecks.Count).IsEqualTo(reviewRework || retryRefactor ? 2 : 1);
+        if (retryRefactor)
+        {
+            await Assert.That(scripted.RepairScopes[0]!.Single()).IsEqualTo("src/Calc.cs");
+            await Assert.That(scripted.RepairScopes[1]).IsNull();
+            await Assert.That(greenChecks[0].State).IsEqualTo(TaskWorkflowAttemptState.ChangesRequested);
+            await Assert.That(greenChecks[0].Evidence.Single().RequiresExplicitRetry).IsFalse();
+            await Assert.That(greenChecks[1].Evidence.Single().VerifiedAttemptId).IsEqualTo(greenStage.Attempts[^1].AttemptId);
+        }
+
+        await Assert.That(greenChecks.Skip(retryRefactor ? 1 : 0).All(check => check.State == TaskWorkflowAttemptState.Passed)).IsTrue();
         var refactor = slice.Stages.Single(stage => stage.Kind == TaskWorkflowStageKind.Refactoring);
         var expectedRounds = retryRefactor || reviewRework ? 3 : 2;
         await Assert.That(refactor.Attempts.Count).IsEqualTo(ownerRework ? 1 : expectedRounds);
@@ -2188,7 +2262,7 @@ internal sealed partial class TaskWorkflowExecutionTests
     {
         private int _redCalls;
 
-        private int _sliceChecks;
+        public List<IReadOnlyList<string>?> RepairScopes { get; } = [];
 
         public string? RedScript { get; private set; }
 
@@ -2207,7 +2281,19 @@ internal sealed partial class TaskWorkflowExecutionTests
                         true, "Behavioral test failed as expected.", "verify-red-2"));
             }
 
-            if (retryRefactor && request.IsSliceCheck && ++_sliceChecks == 2)
+            if (!retryRefactor || !request.IsSliceCheck)
+            {
+                return Task.FromResult(new TaskVerificationOutcome(true, "All checks passed.", "verify-pass"));
+            }
+
+            RepairScopes.Add(request.CodeRepairPaths);
+            if (RepairScopes.Count == 1)
+            {
+                return Task.FromResult(new TaskVerificationOutcome(false, "Build failed", "verify-build",
+                    "Calc.cs(1,1): error RCS1016: Use block body", CanRepairCodeBuild: true));
+            }
+
+            if (RepairScopes.Count == 3)
             {
                 return Task.FromResult(new TaskVerificationOutcome(false, "Refactor regression", "verify-failed"));
             }
